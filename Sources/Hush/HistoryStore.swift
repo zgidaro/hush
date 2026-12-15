@@ -1,0 +1,51 @@
+import CryptoKit
+import Foundation
+import HushCore
+import Observation
+import Security
+
+/// Dictations, newest first. Encrypted on disk with a key kept in your Mac's Keychain.
+@MainActor @Observable
+final class HistoryStore {
+    private(set) var items: [Dictation] = []
+    private(set) var error: String?
+    @ObservationIgnored private var file: HistoryFile?
+
+    func load() {
+        do {
+            let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            file = try HistoryFile(url: folder.appending(path: "Hush/history.log"), key: try Self.key())
+            refresh()
+        } catch { self.error = "History is off: \(error.localizedDescription)" }
+    }
+
+    func add(_ item: Dictation) { perform { try $0.add(item) } }
+    func remove(_ id: UUID) { perform { try $0.remove(id) } }
+    func clear() { perform { try $0.clear() } }
+
+    private func perform(_ work: (HistoryFile) throws -> Void) {
+        guard let file else { return }
+        do { try work(file); error = nil } catch { self.error = "History couldn't be saved: \(error.localizedDescription)" }
+        refresh()
+    }
+
+    private func refresh() { items = file?.items.reversed() ?? [] }
+
+    private static func key() throws -> SymmetricKey {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Hush history", kSecAttrAccount as String: "encryption key"]
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query.merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &found)
+        if status == errSecSuccess, let data = found as? Data { return SymmetricKey(data: data) }
+        // Only make a new key if there really isn't one. A refused prompt must not orphan the old history.
+        guard status == errSecItemNotFound else { throw KeychainError(status: status) }
+        let key = SymmetricKey(size: .bits256)
+        let added = SecItemAdd(query.merging([kSecValueData as String: key.withUnsafeBytes { Data($0) }]) { $1 } as CFDictionary, nil)
+        guard added == errSecSuccess else { throw KeychainError(status: added) }
+        return key
+    }
+}
+
+struct KeychainError: LocalizedError {
+    let status: OSStatus
+    var errorDescription: String? { "Keychain: " + (SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)") }
+}
