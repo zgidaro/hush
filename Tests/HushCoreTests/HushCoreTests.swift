@@ -1,0 +1,106 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import HushCore
+
+@Suite struct GestureTests {
+    /// Plays (seconds, trigger down, other keys pressed so far) through the gesture at the app's polling rate.
+    func play(_ steps: [(Double, Bool, UInt32)], until end: Double) -> [TriggerGesture.Command] {
+        var g = TriggerGesture(), out: [TriggerGesture.Command] = []
+        for tick in 0...Int(end / 0.025) {
+            let t = Double(tick) * 0.025
+            let s = steps.last { $0.0 <= t + 1e-9 } ?? (0, false, 0)
+            if let c = g.update(isDown: s.1, keyCount: s.2, now: t) { out.append(c) }
+        }
+        return out
+    }
+
+    @Test func holdToTalk() { #expect(play([(0.1, true, 0), (3, false, 0)], until: 4) == [.start(handsFree: false), .finish]) }
+    @Test func singleTapDoesNothing() { #expect(play([(0.1, true, 0), (0.2, false, 0)], until: 2) == []) }
+    @Test func slowTapIsDiscarded() { #expect(play([(0.1, true, 0), (0.35, false, 0)], until: 2) == [.start(handsFree: false), .cancel]) }
+    @Test func doubleTapThenTapToStop() {
+        #expect(play([(0.1, true, 0), (0.2, false, 0), (0.35, true, 0), (0.45, false, 0), (9, true, 0), (9.1, false, 0)], until: 10)
+            == [.start(handsFree: true), .finish])
+    }
+    @Test func typingDuringHandsFreeIsFine() {
+        #expect(play([(0.1, true, 0), (0.2, false, 0), (0.35, true, 0), (0.45, false, 0), (1, false, 5), (2, true, 5)], until: 3)
+            == [.start(handsFree: true), .finish])
+    }
+    @Test func quickShortcutNeverStarts() { #expect(play([(0.1, true, 0), (0.2, true, 1), (2, false, 1)], until: 3) == []) }
+    @Test func slowShortcutCancels() { #expect(play([(0.1, true, 0), (0.6, true, 1), (2, false, 1)], until: 3) == [.start(handsFree: false), .cancel]) }
+    @Test func lateKeypressKeepsDictation() { #expect(play([(0.1, true, 0), (5, true, 1), (6, false, 1)], until: 7) == [.start(handsFree: false), .finish]) }
+    @Test func resetIgnoresHeldKey() {
+        var g = TriggerGesture()
+        _ = g.update(isDown: true, keyCount: 0, now: 0)
+        _ = g.update(isDown: true, keyCount: 0, now: 1)
+        g.reset()
+        #expect(g.update(isDown: true, keyCount: 0, now: 2) == nil)
+        #expect(g.update(isDown: false, keyCount: 0, now: 3) == nil)
+    }
+}
+
+@Suite struct CleanupTests {
+    @Test(arguments: [
+        ("Um, so I think we should, uh, move the launch.", "So I think we should move the launch."),
+        ("Hey. Um. Also tell Priya.", "Hey. Also tell Priya."),
+        ("It's done, um.", "It's done."),
+        ("The umbrella is in the era section, uh-huh.", "The umbrella is in the era section, uh-huh."),
+        ("Version 2.5 is out. um it works", "Version 2.5 is out. It works"),
+    ])
+    func fillers(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
+
+    @Test func normalizes() {
+        #expect(TextCleanup.normalize(" Hello\nthere. [BLANK_AUDIO] (music playing)\u{7}") == "Hello there.")
+        #expect(TextCleanup.normalize("Call me (after five).") == "Call me (after five).")
+    }
+
+    @Test func rejectsReversedMeaning() {
+        // Real output from Apple's on-device model.
+        #expect(!TextCleanup.isFaithful(
+            original: "Um, also tell Priya the Postgres migration is done, no wait, almost done, and I'll send the invoice on Friday.",
+            cleaned: "Also tell Priya the Postgres migration is done. I'll send the invoice on Friday."))
+    }
+    @Test func acceptsCorrections() {
+        #expect(TextCleanup.isFaithful(original: "Send it on Tuesday. No wait, Wednesday, and um ask them.", cleaned: "Send it on Wednesday, and ask them."))
+        #expect(TextCleanup.isFaithful(original: "The migration is done, no wait, almost done.", cleaned: "The migration is almost done."))
+    }
+    @Test func rejectsAnswersAndDroppedNegations() {
+        #expect(!TextCleanup.isFaithful(original: "what is the capital of France", cleaned: "The capital of France is Paris."))
+        #expect(!TextCleanup.isFaithful(original: "Do not ship it on Friday", cleaned: "Do ship it on Friday"))
+        #expect(!TextCleanup.isFaithful(original: "I don't think so", cleaned: "I think so"))
+        #expect(!TextCleanup.isFaithful(original: "Please send the report to Sam and the invoice to Dana", cleaned: "Please send the report to Sam"))
+    }
+    @Test func skipsAIForShortCleanText() {
+        #expect(!TextCleanup.needsAI("Yeah, sounds good."))
+        #expect(TextCleanup.needsAI("Um, sounds good."))
+        #expect(TextCleanup.needsAI("At five, no wait, six."))
+    }
+}
+
+@Suite struct HistoryTests {
+    let url = FileManager.default.temporaryDirectory.appending(path: "hush-\(UUID())/history.log")
+    let key = SymmetricKey(size: .bits256)
+    func item(_ s: String) -> Dictation { Dictation(date: .now, text: s, original: "um " + s, seconds: 2) }
+
+    @Test func survivesRestartAndIsEncrypted() throws {
+        let h = try HistoryFile(url: url, key: key)
+        try h.add(item("secret plan")); try h.add(item("second"))
+        #expect(try HistoryFile(url: url, key: key).items == h.items)
+        let raw = try String(contentsOf: url, encoding: .utf8)
+        #expect(!raw.contains("secret")); #expect(!raw.contains(Data("secret".utf8).base64EncodedString().prefix(6)))
+    }
+    @Test func removesAndClears() throws {
+        let h = try HistoryFile(url: url, key: key)
+        try h.add(item("one")); try h.add(item("two"))
+        try h.remove(h.items[0].id)
+        #expect(try HistoryFile(url: url, key: key).items.map(\.text) == ["two"])
+        try h.clear()
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+    @Test func wrongKeyKeepsOldFile() throws {
+        try HistoryFile(url: url, key: key).add(item("one"))
+        #expect(try HistoryFile(url: url, key: SymmetricKey(size: .bits256)).items.isEmpty)
+        let files = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        #expect(files.contains { $0.contains("unreadable") })
+    }
+}
