@@ -2,6 +2,9 @@ import AppKit
 import SwiftUI
 
 if CommandLine.arguments.contains("--check") { await SelfCheck.run() }
+#if DEBUG
+if let i = CommandLine.arguments.firstIndex(of: "--render") { await Preview.render(to: CommandLine.arguments[i + 1]) }
+#endif
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {

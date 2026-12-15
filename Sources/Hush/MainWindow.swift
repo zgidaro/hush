@@ -13,11 +13,22 @@ struct MainView: View {
     let controller: Controller
 
     var body: some View {
-        TabView(selection: $navigation.tab) {
-            Tab("History", systemImage: "clock", value: .history) { HistoryView(controller: controller) }
-            Tab("Settings", systemImage: "gearshape", value: .settings) { SettingsView(controller: controller, settings: controller.settings) }
-            Tab("Setup", systemImage: "checklist", value: .setup) { SetupView(controller: controller) }
+        VStack(spacing: 0) {
+            Picker("Section", selection: $navigation.tab) {
+                Text("History").tag(MainTab.history)
+                Text("Settings").tag(MainTab.settings)
+                Text("Setup").tag(MainTab.setup)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, 12)
+            Divider()
+            switch navigation.tab {
+            case .history: HistoryView(controller: controller)
+            case .settings: SettingsView(controller: controller, settings: controller.settings)
+            case .setup: SetupView(controller: controller)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, minHeight: 460)
         // Permissions are granted in System Settings, so keep checking while this window is open.
         .task { while !Task.isCancelled { controller.refreshPermissions(); try? await Task.sleep(for: .seconds(1)) } }
@@ -50,9 +61,9 @@ struct SetupView: View {
                 step("\(key) key", controller.triggerWasSeen ? "Hush can see when \(key) is held." : "Press \(key) now to check that it works. If your keyboard doesn't have it, pick another key in Settings.", done: controller.triggerWasSeen) { EmptyView() }
             } footer: {
                 if controller.settings.trigger == .fn {
-                    HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("If Fn opens emoji or Apple's dictation, set “Press 🌐 key to” to “Do Nothing”.")
-                        Button("Keyboard Settings") { openSettings("com.apple.Keyboard-Settings.extension") }.buttonStyle(.link)
+                        Button("Open Keyboard Settings") { openSettings("com.apple.Keyboard-Settings.extension") }.buttonStyle(.link)
                     }
                     .font(.callout).foregroundStyle(.secondary)
                 }
@@ -181,14 +192,15 @@ struct HistoryRow: View {
             .labelStyle(.iconOnly).buttonStyle(.borderless)
             Text(item.text).textSelection(.enabled)
             if item.original != item.text {
-                DisclosureGroup("What you said", isExpanded: $showingOriginal) {
+                Button(showingOriginal ? "Hide what you said" : "Show what you said", systemImage: showingOriginal ? "chevron.down" : "chevron.right") { showingOriginal.toggle() }
+                    .buttonStyle(.borderless).font(.callout)
+                if showingOriginal {
                     HStack(alignment: .top) {
-                        Text(item.original).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(item.original).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                         Spacer()
                         Button("Copy original", systemImage: "doc.on.doc") { Typist.copy(item.original) }.labelStyle(.iconOnly).buttonStyle(.borderless)
                     }
                 }
-                .font(.callout)
             }
         }
         .padding(.vertical, 6)

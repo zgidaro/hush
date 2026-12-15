@@ -66,6 +66,9 @@ final class WhisperEngine: SpeechEngine, @unchecked Sendable {
         p.no_timestamps = true
         p.no_context = true
         p.suppress_nst = true
+        // Whisper always processes a 30-second window. For shorter clips, skip most of the empty part:
+        // the same words come out about half a second sooner.
+        if audio.count < 16_000 * 25 { p.audio_ctx = Int32(min(1500, max(512, audio.count / 320 + 192))) }
         p.print_progress = false
         p.print_realtime = false
         p.print_timestamps = false
