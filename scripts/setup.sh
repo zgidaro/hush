@@ -8,7 +8,7 @@ WHISPER_TAG=v1.9.6
 WHISPER_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
 
 if [ ! -d vendor/whisper.cpp ]; then
-  echo "Fetching whisper.cpp $WHISPER_TAG…"
+  echo "Fetching whisper.cpp ${WHISPER_TAG}…"
   git -c advice.detachedHead=false clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp vendor/whisper.cpp
 fi
 [ "$(git -C vendor/whisper.cpp rev-parse HEAD)" = "$WHISPER_COMMIT" ] || { echo "whisper.cpp is not the pinned commit. Delete vendor/whisper.cpp and run again."; exit 1; }
@@ -16,7 +16,7 @@ fi
 fetch() { # file, url, checksum
   mkdir -p models
   if [ ! -f "models/$1" ]; then
-    echo "Downloading $1…"
+    echo "Downloading ${1}…"
     curl -fL --progress-bar -o "models/$1.part" "$2/$1"
     mv "models/$1.part" "models/$1"
   fi
