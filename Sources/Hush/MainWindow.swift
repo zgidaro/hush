@@ -106,13 +106,15 @@ struct SettingsView: View {
             Section {
                 Picker("Dictation key", selection: $settings.trigger) { ForEach(TriggerKey.allCases) { Text($0.name).tag($0) } }
                     .onChange(of: settings.trigger) { controller.triggerChanged() }
+                Picker("Speech model", selection: $settings.speechModel) { ForEach(SpeechModel.allCases) { Text($0.name).tag($0) } }
+                    .onChange(of: settings.speechModel) { controller.speechModelChanged() }
                 Toggle("Open Hush when I log in", isOn: $settings.launchAtLogin)
             }
             Section {
                 Toggle(isOn: $settings.aiCleanup) {
                     Text("AI cleanup")
                     Text(Cleaner.isAvailable
-                         ? "Fixes punctuation, false starts and spoken corrections, using Apple's model on this Mac. Adds about a second. When off, only ums and uhs are removed."
+                         ? "Fixes punctuation and spoken corrections, and removes filler like “um”, “like” and “you know” when it means nothing. Uses Apple's model on this Mac and adds about a second."
                          : "Needs Apple Intelligence, which is off or unavailable on this Mac. Ums and uhs are still removed.")
                 }
                 .disabled(!Cleaner.isAvailable)

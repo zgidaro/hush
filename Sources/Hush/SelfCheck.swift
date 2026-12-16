@@ -23,7 +23,8 @@ enum SelfCheck {
             let samples = data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
             if !samples.isEmpty {
                 let words = ProcessInfo.processInfo.environment["HUSH_WORDS"]?.split(separator: ",").map(String.init) ?? []
-                let engine = makeSpeechEngine(), cleaner = Cleaner()
+                let model = SpeechModel(rawValue: ProcessInfo.processInfo.environment["HUSH_MODEL"] ?? "") ?? .parakeet
+                let engine = model.makeEngine(), cleaner = Cleaner()
                 do {
                     cleaner.prepare()
                     try await engine.prepare()
@@ -31,7 +32,7 @@ enum SelfCheck {
                     let t0 = Date.now
                     let heard = TextCleanup.normalize(try await engine.transcribe(samples, vocabulary: words))
                     let t1 = Date.now
-                    let text = await cleaner.clean(heard)
+                    let text = await cleaner.clean(SpellCheck.applyCustomWords(words, to: heard))
                     let t2 = Date.now
                     print(String(format: "Loudness %.4f, %.1f s of audio", Recorder.peakLoudness(samples), Double(samples.count) / Recorder.sampleRate))
                     print(String(format: "Heard   (%.2f s): ", t1.timeIntervalSince(t0)) + heard)

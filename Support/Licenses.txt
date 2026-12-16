@@ -45,3 +45,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+== Parakeet TDT 0.6B v3 model weights ==
+"parakeet-tdt-0.6b-v3" by NVIDIA, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/
+Changes: converted to ggml format and quantized to 8 bits by ggml-org,
+https://huggingface.co/ggml-org/parakeet-GGUF

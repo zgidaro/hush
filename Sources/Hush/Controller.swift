@@ -20,7 +20,7 @@ final class Controller {
     let meter = LevelMeter()
 
     @ObservationIgnored var needsSetup: (() -> Void)?
-    @ObservationIgnored private let engine = makeSpeechEngine()
+    @ObservationIgnored private lazy var engine = settings.speechModel.makeEngine()
     @ObservationIgnored private let cleaner = Cleaner()
     @ObservationIgnored private let recorder = Recorder()
     @ObservationIgnored private let trigger = TriggerMonitor()
@@ -55,6 +55,12 @@ final class Controller {
     }
 
     func triggerChanged() { trigger.key = settings.trigger; triggerWasSeen = false }
+
+    func speechModelChanged() {
+        let old = engine
+        engine = settings.speechModel.makeEngine()
+        Task { await old.unload() }
+    }
 
     func refreshPermissions() {
         micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -133,7 +139,8 @@ final class Controller {
         do {
             let original = TextCleanup.normalize(try await engine.transcribe(samples, vocabulary: settings.vocabulary))
             guard original.contains(where: { $0.isLetter || $0.isNumber }) else { return "Didn't hear anything" }
-            let text = settings.aiCleanup ? await cleaner.clean(original) : TextCleanup.removeFillers(original)
+            let spelled = SpellCheck.applyCustomWords(settings.vocabulary, to: original)
+            let text = settings.aiCleanup ? await cleaner.clean(spelled) : TextCleanup.removeFillers(spelled)
             guard !text.isEmpty else { return "Didn't hear anything" }
 
             let private_ = Typist.isPasswordField
@@ -164,6 +171,15 @@ final class Controller {
         unload = Task { [engine] in
             try? await Task.sleep(for: .seconds(300))
             if !Task.isCancelled { await engine.unload() }
+        }
+    }
+}
+
+@MainActor
+enum SpellCheck {
+    static func applyCustomWords(_ words: [String], to text: String) -> String {
+        Vocabulary.apply(words, to: text) { word in
+            NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
         }
     }
 }

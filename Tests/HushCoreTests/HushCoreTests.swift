@@ -102,7 +102,10 @@ import Testing
         #expect(TextCleanup.vetted(original: "I don't think so", ai: "I think so") == "I don't think so")
         #expect(TextCleanup.vetted(original: "Please send the report to Sam and the invoice to Dana", ai: "Please send the report to Sam") == "Please send the report to Sam and the invoice to Dana")
     }
-    @Test func skipsAIForShortCleanText() {
+    @Test func skipsAIForCleanText() {
+        #expect(!TextCleanup.needsAI("Please send the signed contract to Sam before the meeting on Thursday, and copy me on the email."))
+        #expect(TextCleanup.needsAI("I think I think it works."))
+        #expect(TextCleanup.needsAI("It's like really slow."))
         #expect(!TextCleanup.needsAI("Yeah, sounds good."))
         #expect(TextCleanup.needsAI("Um, sounds good."))
         #expect(TextCleanup.needsAI("At five, no wait, six."))
@@ -135,4 +138,34 @@ import Testing
         let files = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
         #expect(files.contains { $0.contains("unreadable") })
     }
+}
+
+@Suite struct VocabularyTests {
+    let words = ["Airdate", "Vercel", "Postgres", "totalMOS"]
+    @Test(arguments: [
+        ("Push the air date build to Versal.", "Push the Airdate build to Vercel."),
+        ("The postgers migration, and Versal's bill.", "The Postgres migration, and Vercel's bill."),
+        ("Total MOS is up, total-mos too.", "totalMOS is up, totalMOS too."),
+        ("It was on air. Date it Friday.", "It was on air. Date it Friday."),
+        ("The parcel and the vessel.", "The parcel and the vessel."),
+    ])
+    func fixesSpelling(_ input: String, _ expected: String) {
+        let real: Set = ["parcel", "vessel", "air", "date"]
+        #expect(Vocabulary.apply(words, to: input) { real.contains($0) } == expected)
+    }
+    @Test func leavesRealWordsAlone() { #expect(Vocabulary.apply(["Marcel"], to: "The parcel", isRealWord: { _ in true }) == "The parcel") }
+    @Test func noWordsNoChange() { #expect(Vocabulary.apply([], to: "Hello there.", isRealWord: { _ in false }) == "Hello there.") }
+}
+
+@Suite struct SplitterTests {
+    @Test func cutsInsidePausesAndKeepsEverySample() {
+        // 60 seconds of tone with a half-second pause every 8 seconds.
+        let audio = (0..<960_000).map { i -> Float in i % 128_000 < 8_000 ? 0 : sin(Float(i) * 0.1) }
+        let parts = AudioSplitter.split(audio)
+        #expect(parts.count >= 3)
+        #expect(parts.allSatisfy { $0.count <= 400_000 })
+        #expect(parts.flatMap { $0 } == audio)
+        for p in parts.dropFirst() { #expect(audio[p.startIndex] == 0) }
+    }
+    @Test func shortAudioStaysWhole() { #expect(AudioSplitter.split([Float](repeating: 0.1, count: 16_000 * 25)).count == 1) }
 }

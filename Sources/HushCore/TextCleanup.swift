@@ -49,10 +49,13 @@ public enum TextCleanup {
         return out
     }
 
-    /// Short, clean phrases skip the AI, so "Sounds good." appears without the extra wait.
+    /// The AI is only worth waiting for when there's something it's allowed to fix: filler, a stutter
+    /// or a spoken correction. Everything else appears right away.
     public static func needsAI(_ text: String) -> Bool {
         let w = words(text)
-        return w.count > 12 || hasCorrection(text) || w.contains("like") || w.contains("basically") || text.localizedCaseInsensitiveContains("you know") || w.contains { fillers.contains($0) } || zip(w, w.dropFirst()).contains { $0 == $1 }
+        return hasCorrection(text) || w.contains { fillers.contains($0) || $0 == "like" || $0 == "basically" }
+            || text.localizedCaseInsensitiveContains("you know")
+            || (1...3).contains { n in w.count >= n * 2 && (0...(w.count - n * 2)).contains { Array(w[$0..<$0 + n]) == Array(w[$0 + n..<$0 + n * 2]) } }
     }
 
     // MARK: Safety check

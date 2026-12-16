@@ -6,7 +6,7 @@ Private dictation for Mac. Hold Fn, talk, let go, and the text is typed at your 
 
     make install
 
-The first run downloads the Whisper source and model (about 550 MB). It needs an Apple silicon Mac with macOS 26 or later, and Xcode.
+The first run downloads the speech models and the whisper.cpp source (about 1.2 GB). It needs an Apple silicon Mac with macOS 26 or later, and Xcode.
 
 ## Use
 
@@ -37,9 +37,22 @@ Check it yourself at any time:
 
 1. `Trigger.swift` and `TriggerGesture.swift` turn Fn into start, finish or cancel.
 2. `Recorder.swift` records into memory.
-3. `SpeechEngine.swift` turns audio into text. Whisper large-v3-turbo is the only engine so far. To add one, conform to `SpeechEngine`.
-4. `Cleaner.swift` tidies the text with Apple's on-device model. `TextCleanup.isFaithful` rejects results that add words, drop a "not", or lose a spoken correction, and the rule-based cleanup is used instead.
+3. `SpeechEngine.swift` turns audio into text with Parakeet, or Whisper if you pick it in Settings. To add a model, conform to `SpeechEngine` and add a case to `SpeechModel`. `AudioSplitter` cuts long recordings at pauses, and `Vocabulary` fixes the spelling of your custom words.
+4. `Cleaner.swift` asks Apple's on-device model to tidy the text, but only when there's filler, a stutter or a spoken correction. Its answer is a suggestion: `TextCleanup.vetted` accepts filler it removed, puts every other word back, and rejects answers that add words or lose a correction.
 5. `Typist.swift` types it. `HistoryStore.swift` saves it, along with exactly what was heard.
+
+## Which speech model
+
+200 clips of 33 people reading aloud (LibriSpeech test-other), on an M1 Pro:
+
+| Model | Words wrong | Time per clip |
+|---|---|---|
+| Parakeet TDT 0.6B v3, q8 (default) | 3.1% | 0.11 s |
+| Whisper large-v3-turbo, q5 | 3.6% | 0.93 s |
+| Whisper with a shortened audio window | 4.5% | 0.38 s |
+| Apple SpeechTranscriber | 4.5% | 0.23 s |
+
+Bigger Whisper turbo files and beam search made no real difference. Don't shorten Whisper's audio window (`audio_ctx`) to save time.
 
 ## Develop
 

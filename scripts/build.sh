@@ -9,7 +9,7 @@ APP=build/Hush.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Hush" "$APP/Contents/MacOS/"
 cp Support/Info.plist "$APP/Contents/"
-cp -c models/ggml-large-v3-turbo-q5_0.bin "$APP/Contents/Resources/"
+cp -c models/*.bin "$APP/Contents/Resources/"
 cp Support/Licenses.txt "$APP/Contents/Resources/"
 if [ ! -f build/AppIcon.icns ]; then
   swift scripts/icon.swift build/AppIcon.iconset && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns

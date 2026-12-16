@@ -47,12 +47,13 @@ final class Cleaner {
     }
 
     @MainActor func clean(_ text: String) async -> String {
-        guard Self.isAvailable, TextCleanup.needsAI(text) else { return TextCleanup.removeFillers(text) }
-        let deadline = Date.now.addingTimeInterval(max(4, Double(text.count) / 120))
+        guard Self.isAvailable else { return TextCleanup.removeFillers(text) }
+        // Past this, the rest of a long dictation gets the instant rule-based cleanup.
+        let deadline = Date.now.addingTimeInterval(min(12, max(4, Double(text.count) / 120)))
         var out: [String] = []
         for part in Self.chunks(of: text) {
             var result: String?
-            if Date.now < deadline {
+            if Date.now < deadline, TextCleanup.needsAI(part) {
                 let session = warm ?? LanguageModelSession(model: Self.model, instructions: Self.instructions)
                 warm = nil
                 result = await Self.ask(session, part, until: deadline).flatMap { TextCleanup.vetted(original: part, ai: $0) }

@@ -6,8 +6,6 @@ cd "$(dirname "$0")/.."
 
 WHISPER_TAG=v1.9.6
 WHISPER_COMMIT=96ec4d9823e9d0211944172da35f9f29134af990
-MODEL=ggml-large-v3-turbo-q5_0.bin
-MODEL_SHA=394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
 
 if [ ! -d vendor/whisper.cpp ]; then
   echo "Fetching whisper.cpp $WHISPER_TAG…"
@@ -15,13 +13,17 @@ if [ ! -d vendor/whisper.cpp ]; then
 fi
 [ "$(git -C vendor/whisper.cpp rev-parse HEAD)" = "$WHISPER_COMMIT" ] || { echo "whisper.cpp is not the pinned commit. Delete vendor/whisper.cpp and run again."; exit 1; }
 
-mkdir -p models
-if [ ! -f "models/$MODEL" ]; then
-  echo "Downloading the Whisper model (547 MB)…"
-  curl -fL --progress-bar -o "models/$MODEL.part" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$MODEL"
-  mv "models/$MODEL.part" "models/$MODEL"
-fi
-echo "$MODEL_SHA  models/$MODEL" | shasum -a 256 -c - >/dev/null || { echo "The model file does not match its checksum. Delete models/$MODEL and run again."; exit 1; }
+fetch() { # file, url, checksum
+  mkdir -p models
+  if [ ! -f "models/$1" ]; then
+    echo "Downloading $1…"
+    curl -fL --progress-bar -o "models/$1.part" "$2/$1"
+    mv "models/$1.part" "models/$1"
+  fi
+  echo "$3  models/$1" | shasum -a 256 -c - >/dev/null || { echo "models/$1 does not match its checksum. Delete it and run again."; exit 1; }
+}
+fetch ggml-parakeet-tdt-0.6b-v3-q8_0.bin https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main 4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e
+fetch ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
 
 if [ ! -f vendor/lib/.built-$WHISPER_COMMIT ]; then
   CMAKE=$(command -v cmake || true)
