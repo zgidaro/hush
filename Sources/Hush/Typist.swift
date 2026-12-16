@@ -18,7 +18,7 @@ enum Typist {
     private static var clickCount: UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown) }
     private static var frontApp: pid_t? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
 
-    static var place: Place { Place(appName: NSWorkspace.shared.frontmostApplication?.localizedName) }
+    static var lineBreaksAreSafe: Bool { Layout.lineBreaksAreSafe(inAppNamed: NSWorkspace.shared.frontmostApplication?.localizedName) }
 
     static func type(_ text: String) async {
         isTyping = true
@@ -47,7 +47,7 @@ enum Typist {
     /// without sending, and ⌥Return does the same in Messages and in Hush. Nil means a line break isn't safe here,
     /// because it would run a command or jump to another cell.
     private static var newlineModifier: CGEventFlags? {
-        if place == .terminal || place == .spreadsheet { return nil }
+        guard lineBreaksAreSafe else { return nil }
         let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         return id == "com.apple.MobileSMS" || id == Bundle.main.bundleIdentifier ? .maskAlternate : .maskShift
     }

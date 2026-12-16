@@ -17,9 +17,28 @@ public enum TextCleanup {
 
     // MARK: Rules
 
+    /// Cuts "I don't know" where it clearly says nothing: "I don't know, I think…", "blue or, I don't know, green".
+    /// Also cuts the unfinished sentence before it when the same words start again: "it should be I don't know,
+    /// I think it should…". Anything less clear is the AI's job.
+    public static func removeHedges(_ text: String) -> String {
+        let t = tokens(text)
+        var result = text
+        for h in hedges(in: t).reversed() {
+            if h.abandons {
+                if let start = restartedClause(t, h) { result.removeSubrange(t[start].range.lowerBound..<t[h.range.upperBound].range.lowerBound); continue }
+                guard !startsOpinion(t, h.range.upperBound) else { continue }
+            }
+            let next = h.range.upperBound, start = t[h.range.lowerBound].range.lowerBound
+            let joins = h.range.lowerBound > 0 && !t[next].startsSentence && ["or", "and", "about", "maybe"].contains(t[h.range.lowerBound - 1].word)
+            if joins { result.replaceSubrange(t[h.range.lowerBound - 1].range.upperBound..<t[next].range.lowerBound, with: " ") }
+            else if startsOpinion(t, next) { result.removeSubrange(start..<t[next].range.lowerBound) }
+        }
+        return result == text ? text : capitalizeSentences(result)
+    }
+
     public static func removeFillers(_ text: String) -> String {
         let f = fillers.sorted { $0.count > $1.count }.joined(separator: "|")
-        var t = text
+        var t = removeHedges(text)
         // A filler that is its own sentence: "Hey. Um. Also" becomes "Hey. Also".
         t = t.replacingOccurrences(of: "(^|[.!?…]\\s+)(?i:\(f))[.!?…]+(?=\\s|$)", with: "$1", options: .regularExpression)
         // A filler in the middle: "should, uh, move" becomes "should move".
@@ -57,7 +76,8 @@ public enum TextCleanup {
         return hasCorrection(text) || w.contains { fillers.contains($0) || $0 == "basically" }
             || t.indices.contains { t[$0].word == "like" && !likeHasMeaning(t, $0) }
             || text.localizedCaseInsensitiveContains("you know")
-            || (1...3).contains { n in w.count >= n * 2 && (0...(w.count - n * 2)).contains { Array(w[$0..<$0 + n]) == Array(w[$0 + n..<$0 + n * 2]) } }
+            || !hedges(in: t).isEmpty
+            || (1...longestStutter).contains { n in w.count >= n * 2 && (0...(w.count - n * 2)).contains { Array(w[$0..<$0 + n]) == Array(w[$0 + n..<$0 + n * 2]) } }
     }
 
     // MARK: Safety check
@@ -89,7 +109,7 @@ public enum TextCleanup {
 
     // MARK: "like" and "you know"
 
-    private struct Token { let word: String, range: Range<String.Index>, commaBefore: Bool, commaAfter: Bool, startsSentence: Bool }
+    private struct Token { let word: String, range: Range<String.Index>, commaBefore: Bool, commaAfter: Bool, startsSentence: Bool, followsQuestion: Bool }
 
     /// Verbs and nouns that "like" belongs to: "looks like", "something like", "I'd like".
     private static let likePartners: Set<String> = [
@@ -107,6 +127,77 @@ public enum TextCleanup {
     private static let openers: Set<String> = ["so", "okay", "ok", "well", "oh", "right", "like"]
     /// How many words before "no wait" the speaker could be taking back.
     private static let correctionReach = 8
+
+    /// "Can you make the, can you make the header smaller?"
+    private static let longestStutter = 6
+
+    // MARK: "I don't know"
+
+    private struct Hedge {
+        /// The words "I don't know".
+        let range: Range<Int>
+        /// The sentence before it was left unfinished: "It should be I don't know, I think it should…".
+        let abandons: Bool
+    }
+
+    /// A sentence can't end on these, so "I don't know" right after one means the speaker gave up on it.
+    private static let unfinished: Set<String> = ["be", "is", "are", "was", "were", "the", "a", "an", "to", "of", "should", "would", "could", "can", "will", "must", "might", "have", "has", "for", "with", "in", "on", "at", "my", "your", "our", "their", "its", "it's", "just"]
+
+    /// Where "I don't know" is thinking out loud. Not when it answers a question, says what isn't known
+    /// ("I don't know if…"), or comes last.
+    private static func hedges(in t: [Token]) -> [Hedge] {
+        var out: [Hedge] = []
+        for phrase in [["i", "don't", "know"], ["i", "dunno"]] where t.count > phrase.count {
+            for i in 0..<(t.count - phrase.count) where t[i..<i + phrase.count].map(\.word) == phrase && !t[i].followsQuestion {
+                let next = i + phrase.count
+                guard t[next - 1].commaAfter || t[next].startsSentence || startsOpinion(t, next) else { continue }
+                let abandons = i > 0 && !t[i].startsSentence && unfinished.contains(t[i - 1].word)
+                let joined = i > 0 && ["but", "and", "so"].contains(t[i - 1].word) && startsOpinion(t, next)
+                if abandons || joined || t[i].startsSentence || t[i].commaBefore { out.append(Hedge(range: i..<next, abandons: abandons)) }
+            }
+        }
+        return out.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// Where the unfinished clause before "I don't know" starts, if its words come straight back after it.
+    private static func restartedClause(_ t: [Token], _ h: Hedge) -> Int? {
+        let again = h.range.upperBound + openingLength(t, h.range.upperBound)
+        guard again + 1 < t.count else { return nil }
+        let pair = [t[again].word, t[again + 1].word]
+        var start = h.range.lowerBound, found = false
+        while start > 0, h.range.lowerBound - start < correctionReach {
+            if start < h.range.lowerBound, t[start].startsSentence || t[start].commaBefore || ["and", "but", "so", "because"].contains(t[start - 1].word) { break }
+            start -= 1
+            if start + 1 < h.range.lowerBound, [t[start].word, t[start + 1].word] == pair { found = true }
+        }
+        return found ? start : nil
+    }
+
+    /// How many words "I think", "maybe" or "let's" takes up at `i`, or 0.
+    private static func openingLength(_ t: [Token], _ i: Int) -> Int { !startsOpinion(t, i) ? 0 : t[i].word == "i" ? 2 : 1 }
+
+    /// A phrase said again after a few words that went nowhere: "the settings page, it needs, I think the settings
+    /// page needs…". Every word in between has to come back too, so "the red one, the blue one" is left alone.
+    private static func restarts(in w: [String]) -> [(first: Range<Int>, second: Range<Int>)] {
+        let empty: Set<String> = ["i", "it", "it's", "think", "feel", "guess", "like", "is", "that", "this", "just", "so", "well", "maybe"]
+        var out: [(Range<Int>, Range<Int>)] = []
+        for p in w.indices {
+            for q in stride(from: p + 3, through: min(p + correctionReach, w.count - 2), by: 1) where w[p] == w[q] && w[p + 1] == w[q + 1] {
+                var n = 2
+                while p + n < q, q + n < w.count, w[p + n] == w[q + n] { n += 1 }
+                let after = w[(q + n)..<min(w.count, q + n + correctionReach)]
+                if w[(p + n)..<q].allSatisfy({ empty.contains($0) || after.contains($0) }) { out.append((p..<p + n, q..<q + n)) }
+            }
+        }
+        return out
+    }
+
+    /// "I think", "maybe", "let's": what follows already says it's only an opinion.
+    private static func startsOpinion(_ t: [Token], _ i: Int) -> Bool {
+        if ["maybe", "probably", "perhaps", "let's"].contains(t[i].word) { return true }
+        return t[i].word == "i" && i + 1 < t.count && ["think", "feel", "guess", "just", "would"].contains(t[i + 1].word)
+            || t[i].word == "i" && i + 2 < t.count && t[i + 1].word == "don't" && ["think", "really", "feel"].contains(t[i + 2].word)
+    }
 
     /// Treats the AI's answer as a suggestion: filler it removed stays removed, and every other word it
     /// removed goes back where it was. Its punctuation is kept. So the AI can't quietly drop what you said.
@@ -136,7 +227,8 @@ public enum TextCleanup {
             } else if let right {
                 let next = after[match[right]!].range
                 // The AI may have capitalized this word because it thought a sentence started here.
-                result.replaceSubrange(next, with: phrase + " " + original[before[right].range])
+                let gap = right == end ? String(original[before[end - 1].range.upperBound..<before[right].range.lowerBound]) : " "
+                result.replaceSubrange(next, with: phrase + gap + original[before[right].range])
             }
             end = start
         }
@@ -159,12 +251,34 @@ public enum TextCleanup {
             if !openers.contains(w[i]), !fillers.contains(w[i]), !out.contains(i) { opening = false }
         }
         // Stutters and restarts: "the the", "I think I think". One copy has to survive.
-        for length in 1...3 where w.count >= length * 2 {
+        for length in 1...longestStutter where w.count >= length * 2 {
             for i in 0...(w.count - length * 2) where Array(w[i..<i + length]) == Array(w[i + length..<i + length * 2]) {
                 let first = i..<i + length, second = i + length..<i + length * 2
                 if second.allSatisfy({ match[$0] != nil }) { out.formUnion(first) }
                 else if first.allSatisfy({ match[$0] != nil }) { out.formUnion(second) }
             }
+        }
+        for (first, second) in restarts(in: w) {
+            if second.allSatisfy({ match[$0] != nil }) { out.formUnion(first.lowerBound..<second.lowerBound) }
+            else if first.allSatisfy({ match[$0] != nil }) {
+                out.formUnion(first.upperBound..<second.upperBound)
+                // A word in between that was kept stands in for the same word later on.
+                for i in first.upperBound..<second.lowerBound where match[i] != nil {
+                    if let later = w[second.upperBound...].prefix(correctionReach).firstIndex(of: w[i]), match[later] == nil { out.insert(later) }
+                }
+            }
+        }
+        for h in hedges(in: t) {
+            out.formUnion(h.range)
+            guard h.abandons else { continue }
+            // The unfinished sentence can go, and so can the words that start it again. The AI keeps one of the two.
+            let start = t[..<h.range.lowerBound].lastIndex { $0.startsSentence } ?? 0
+            let old = max(start, h.range.lowerBound - correctionReach)..<h.range.lowerBound
+            var again = h.range.upperBound
+            again += openingLength(t, again)
+            while again < w.count, w[old].contains(w[again]) { again += 1 }
+            out.formUnion(old)
+            out.formUnion(h.range.upperBound..<again)
         }
         for marker in corrections(in: w) { out.formUnion(max(0, marker.lowerBound - correctionReach)..<marker.upperBound) }
         return out
@@ -188,7 +302,7 @@ public enum TextCleanup {
             let gap = text[previousEnd..<r.lowerBound]
             let nextGap = text[r.upperBound..<(n + 1 < ranges.count ? ranges[n + 1].lowerBound : text.endIndex)]
             out.append(Token(word: text[r].lowercased().replacingOccurrences(of: "’", with: "'"), range: r, commaBefore: gap.contains(","), commaAfter: nextGap.contains(","),
-                             startsSentence: n == 0 || gap.contains { ".!?".contains($0) }))
+                             startsSentence: n == 0 || gap.contains { ".!?".contains($0) }, followsQuestion: gap.contains("?")))
             previousEnd = r.upperBound
         }
         return out

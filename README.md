@@ -20,9 +20,12 @@ The first run downloads the speech model and the whisper.cpp source, which also 
 
 Other sound is muted while you talk and comes back when you stop. You can turn that off in Settings.
 
-Hush adds line breaks by itself. In email apps, the greeting and sign-off go on their own lines. Text of about 25 words or more gets a new paragraph where the topic changes, and "first… second… third…" becomes a numbered list. In a browser Hush can't tell Gmail from any other page, so the email layout needs a greeting plus a sign-off, or a greeting and at least 20 words. Chat and coding apps only get the line breaks you ask for. Terminals and spreadsheets get none.
+Hush adds line breaks by itself, based on what you say:
 
-To force a line break, say "new line" or "new paragraph" with a short pause around it. You never have to.
+- Start with a greeting ("Hi Sarah…") or end with your name ("Thanks, Zander") and it's laid out like an email: greeting and sign-off on their own lines, a new paragraph where the topic changes, and "first… second… third…" as a numbered list.
+- Anything else stays one paragraph.
+
+To force a line break, say "new line" or "new paragraph" with a short pause around it. You never have to. Terminals and spreadsheets never get line breaks, because one could run a command or jump to another cell.
 
 ## What it can access
 
@@ -32,7 +35,7 @@ To force a line break, say "new line" or "new paragraph" with a short pause arou
 | Accessibility | To type at your cursor. Without it, Hush copies the text and you press ⌘V. |
 | Internet | None. The app is sandboxed without network access, so macOS refuses every connection. |
 | Keyboard | It checks whether the dictation key is down and how many keys have been pressed, never which ones. |
-| Other apps | The name of the app in front, to choose the layout. Never its text, window titles or web addresses. |
+| Other apps | The name of the app in front, so line breaks are never typed into a terminal. Never its text, window titles or web addresses. |
 | History | Encrypted, kept on this Mac until you clear it. The key is in your Keychain. Text dictated while a password field is active isn't saved. |
 
 macOS's Accessibility permission is broad: it would let any app control others. Hush uses it only to type, in `Typist.swift`.

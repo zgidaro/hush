@@ -18,7 +18,10 @@ enum SelfCheck {
         let home = FileManager.default.homeDirectoryForCurrentUser.path.components(separatedBy: "/Library/Containers").first!
         report("Your files", (try? FileManager.default.contentsOfDirectory(atPath: home + "/Documents")) == nil, "reading Documents is refused")
 
-        if isatty(STDIN_FILENO) == 0 {
+        if let text = ProcessInfo.processInfo.environment["HUSH_TEXT"] {
+            let cleaner = Cleaner()
+            for line in text.split(separator: "\n") { print(await cleaner.clean(String(line), useAI: true, automaticLayout: true)) }
+        } else if isatty(STDIN_FILENO) == 0 {
             let data = FileHandle.standardInput.readDataToEndOfFile()
             let samples = data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
             if !samples.isEmpty {
@@ -31,7 +34,7 @@ enum SelfCheck {
                     let t0 = Date.now
                     let heard = TextCleanup.normalize(try await engine.transcribe(samples))
                     let t1 = Date.now
-                    let text = await cleaner.clean(SpellCheck.applyCustomWords(words, to: heard), for: Place(appName: ProcessInfo.processInfo.environment["HUSH_APP"]), useAI: true, automaticLayout: true)
+                    let text = await cleaner.clean(SpellCheck.applyCustomWords(words, to: heard), useAI: true, automaticLayout: true)
                     let t2 = Date.now
                     print(String(format: "Loudness %.4f, %.1f s of audio", Recorder.peakLoudness(samples), Double(samples.count) / Recorder.sampleRate))
                     print(String(format: "Heard   (%.2f s): ", t1.timeIntervalSince(t0)) + heard)

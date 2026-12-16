@@ -81,6 +81,36 @@ import Testing
         #expect(TextCleanup.vetted(original: original, ai: ai) == expected)
     }
 
+    @Test(arguments: [
+        ("I don't think so. I don't know. I feel like it's fine.", "I don't think so. I feel like it's fine."),
+        ("For when people are coding, I don't know, I don't really think they want it.", "For when people are coding, I don't really think they want it."),
+        ("It could be blue or, I don't know, green.", "It could be blue or green."),
+        ("I don't know, maybe Tuesday.", "Maybe Tuesday."),
+        ("Fine by me. I feel like it should be I don't know, I think it should open.", "Fine by me. I think it should open."),
+        ("The site is live, and we should use the, I don't know, let's use the blue one.", "The site is live, and let's use the blue one."),
+        ("It's odd but I don't know, I guess it's fine.", "It's odd but I guess it's fine."),
+        ("It could be blue or, I don't know, maybe green.", "It could be blue or maybe green."),
+        // These mean something.
+        ("I don't know if there's a better model.", "I don't know if there's a better model."),
+        ("Is it down? I don't know. I think so.", "Is it down? I don't know. I think so."),
+        ("I don't know. Ask Sam.", "I don't know. Ask Sam."),
+        ("If I don't know, I'll ask.", "If I don't know, I'll ask."),
+        ("He asked me and I said I don't know.", "He asked me and I said I don't know."),
+    ])
+    func hedges(_ input: String, _ expected: String) { #expect(TextCleanup.removeHedges(input) == expected) }
+
+    // All real answers from Apple's on-device model.
+    @Test(arguments: [
+        ("I feel like it should be I don't know, I think it should understand the app.", "I feel like it should understand the app.", "I feel like it should understand the app."),
+        ("We should use the, I don't know, let's use the blue one.", "We should use the blue one.", "We should use the blue one."),
+        ("I think we should, I don't know, I guess we can wait until Friday.", "I guess we can wait until Friday.", "I guess we can wait until Friday."),
+        ("I feel like the settings page, it needs, I think the settings page needs to be simpler.", "I feel like the settings page needs to be simpler.", "I feel like the settings page needs to be simpler."),
+        ("I like the red one, I like the blue one.", "I like the blue one.", "I like the red one, I like the blue one."),
+        ("Can you make the, can you make the header smaller?", "Can you make the header smaller?", "Can you make the header smaller?"),
+        ("Is the server down? I don't know. The logs are empty.", "Is the server down? The logs are empty.", "Is the server down? I don't know. The logs are empty."),
+    ])
+    func restarts(_ original: String, _ ai: String, _ expected: String) { #expect(TextCleanup.vetted(original: original, ai: ai) == expected) }
+
     @Test func normalizes() {
         #expect(TextCleanup.normalize(" Hello\nthere. [BLANK_AUDIO] (music playing)\u{7}") == "Hello there.")
         #expect(TextCleanup.normalize("Call me (after five).") == "Call me (after five).")
@@ -171,7 +201,7 @@ import Testing
 }
 
 @Suite struct LayoutTests {
-    func lay(_ text: String, _ place: Place = .email) -> String { let l = Layout(text, for: place); return l.joined(l.blocks.map(\.text)) }
+    func lay(_ text: String) -> String { let l = Layout(text); return l.joined(l.blocks.map(\.text)) }
 
     @Test(arguments: [
         ("Hi Sarah. Thanks for the contract. Can we talk on Thursday? Thanks, Zander.", "Hi Sarah,\n\nThanks for the contract. Can we talk on Thursday?\n\nThanks,\nZander"),
@@ -181,7 +211,6 @@ import Testing
         ("Hi Sarah I'm running late.", "Hi Sarah,\n\nI'm running late."),
         ("Dear Dr. Smith, the results are in. Sincerely, Anna Lee.", "Dear Dr. Smith,\n\nThe results are in.\n\nSincerely,\nAnna Lee"),
         ("Good morning everyone. The office is closed. Thank you.", "Good morning everyone,\n\nThe office is closed.\n\nThank you."),
-        ("Can you send it by Friday? Thanks!", "Can you send it by Friday?\n\nThanks!"),
         ("Hi Sarah, got it. Thanks, Sarah.", "Hi Sarah,\n\nGot it. Thanks, Sarah."),
         ("Hi, Sarah, are you free?", "Hi Sarah,\n\nAre you free?"),
         // Not greetings or sign-offs.
@@ -190,21 +219,26 @@ import Testing
         ("This one is the best.", "This one is the best."),
         ("Please give them my regards.", "Please give them my regards."),
         ("Tell him thanks for the help.", "Tell him thanks for the help."),
-        ("Hey.", "Hey,"),
+        ("Hey.", "Hey."),
     ])
     func emails(_ input: String, _ expected: String) { #expect(lay(input) == expected) }
 
-    @Test func layoutDependsOnTheApp() {
-        let short = "Hey Sam, can you send me the file?"
-        #expect(lay(short, .chat) == short)
-        #expect(lay(short, .browser) == short)
-        let email = "Hi Sam. Got the file. Thanks, Zander."
-        #expect(lay(email, .chat) == email)
-        #expect(lay(email, .terminal) == email)
-        #expect(lay(email, .browser) == "Hi Sam,\n\nGot the file.\n\nThanks,\nZander")
-        #expect(Place(appName: "Mail") == .email && Place(appName: "Safari") == .browser && Place(appName: "Code") == .code)
-        #expect(Place(appName: "T3 Code (Beta)") == .code && Place(appName: "Herdr") == .terminal && Place(appName: "Terminal") == .terminal)
-        #expect(Place(appName: nil) == .other && Place(appName: "Mailbox") == .other)
+    func splits(_ layout: Layout) -> Bool { layout.blocks.contains { $0.wantsParagraphs } }
+    @Test func whatYouSayDecidesTheLayout() {
+        #expect(lay("Hey Sam can you send me the file?") == "Hey Sam,\n\nCan you send me the file?")
+        #expect(lay("Hey, can you fix the login page?") == "Hey, can you fix the login page?")
+        #expect(lay("Can you send it by Friday? Thanks, Zander.") == "Can you send it by Friday?\n\nThanks,\nZander")
+        #expect(lay("Can you send it by Friday? Thanks!") == "Can you send it by Friday? Thanks!")
+        // No greeting: one paragraph, however long it is.
+        let long = Array(repeating: "The page is slow. Also, the button is off.", count: 12).joined(separator: " ")
+        let blocks = Layout(long).blocks
+        #expect(blocks.count == 1 && blocks[0].text == long && !blocks[0].wantsParagraphs)
+        #expect(splits(Layout("Hi Sam. " + long)))
+        #expect(!splits(Layout("Hi Sam. " + long, automatic: false)))
+    }
+    @Test func noLineBreaksWhereTheyRunCommands() {
+        for app in ["Terminal", "Herdr", "iTerm2", "Microsoft Excel"] { #expect(!Layout.lineBreaksAreSafe(inAppNamed: app)) }
+        for app in ["T3 Code (Beta)", "Mail", "Safari", "Slack", nil] { #expect(Layout.lineBreaksAreSafe(inAppNamed: app)) }
     }
 
     @Test(arguments: [
@@ -220,20 +254,7 @@ import Testing
         ("It's simple. New line items go at the top.", "It's simple. New line items go at the top."),
         ("It printed a new line. Then it stopped.", "It printed a new line. Then it stopped."),
     ])
-    func spokenBreaks(_ input: String, _ expected: String) { #expect(lay(input, .chat) == expected) }
-
-    @Test func onlyTextWithRoomForTwoTopicsIsSplit() {
-        func wants(_ text: String, _ place: Place) -> Bool { Layout(text, for: place).blocks.contains(where: \.wantsParagraphs) }
-        let two = "The new homepage is live and it looks great. Nice work on the photos. For the invoice, I still need your updated bank details. Could you send those over by Friday?"
-        #expect(wants(two, .browser) && wants(two, .other) && !wants(two, .chat) && !wants(two, .code))
-        #expect(!wants("I was thinking we could go to that new Italian place on Saturday because everyone says the pasta is amazing and it's only ten minutes from your house.", .browser))
-    }
-
-    @Test func greetingsGetTheirComma() {
-        #expect(lay("Hey Sam can you send me the file?", .browser) == "Hey Sam, can you send me the file?")
-        #expect(lay("Hey Sam can you send me the file?", .chat) == "Hey Sam, can you send me the file?")
-        #expect(lay("Hi Sarah. Thanks.", .chat) == "Hi Sarah. Thanks.")
-    }
+    func spokenBreaks(_ input: String, _ expected: String) { #expect(lay(input) == expected) }
 
     @Test func spokenBreaksInEmails() {
         #expect(lay("Hi Sarah. New paragraph. The office is closed. New line. Finish early. New paragraph. Thanks, Zander.") == "Hi Sarah,\n\nThe office is closed.\nFinish early.\n\nThanks,\nZander")
@@ -241,8 +262,8 @@ import Testing
     }
 
     @Test(arguments: [
-        ("I need three things from the store: first milk, second eggs, and third, some bread. Can you get those?", "I need three things from the store:\n1. Milk\n2. Eggs\n3. Some bread\n\nCan you get those?"),
-        ("Number one, call the bank. Number two, email Sam. Number three, book flights.", "1. Call the bank\n2. Email Sam\n3. Book flights"),
+        ("Hi Sam, I need three things from the store: first milk, second eggs, and third, some bread. Can you get those?", "Hi Sam,\n\nI need three things from the store:\n1. Milk\n2. Eggs\n3. Some bread\n\nCan you get those?"),
+        ("Hi Sam. Number one, call the bank. Number two, email Sam. Number three, book flights.", "Hi Sam,\n\n1. Call the bank\n2. Email Sam\n3. Book flights"),
         ("The first is the price. The second is the date. The third is the name.", "The first is the price. The second is the date. The third is the name."),
         ("First, call the bank. Second, email Sam.", "First, call the bank. Second, email Sam."),
         ("We came first, they came second, and you came third.", "We came first, they came second, and you came third."),

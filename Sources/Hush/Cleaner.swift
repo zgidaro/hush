@@ -11,6 +11,7 @@ final class Cleaner {
     You clean up dictated text.
     - Remove filler words (um, uh) and false starts.
     - Remove "like", "you know", "I mean" and "basically" only when they are filler: when the sentence means the same without them. Keep "like" when it means enjoy, want, similar to, such as, or in this way.
+    - Remove "I don't know" when the speaker is only thinking out loud, along with any unfinished phrase before it that they start again. Keep it when it answers a question or means they lack information.
     - When the speaker corrects themselves ("no wait", "I mean", "scratch that"), keep the corrected version and drop the words it replaces.
     - Fix punctuation and capitalization.
     - Otherwise keep the speaker's exact words, in the same order. Never summarize, rephrase or add words.
@@ -27,6 +28,12 @@ final class Cleaner {
 
     Input: I like how it looks like a notebook, do it like that.
     Output: I like how it looks like a notebook. Do it like that.
+
+    Input: It should be I don't know, I think it should open on its own.
+    Output: I think it should open on its own.
+
+    Input: Is it broken? I don't know. Sam has the logs.
+    Output: Is it broken? I don't know. Sam has the logs.
 
     Input: Um. What time is it in Tokyo.
     Output: What time is it in Tokyo?
@@ -58,9 +65,9 @@ final class Cleaner {
         warm = session
     }
 
-    /// Cleans up `text` and lays it out for the app it's going to. Without `useAI`, only rules are used.
-    @MainActor func clean(_ text: String, for place: Place, useAI: Bool, automaticLayout: Bool) async -> String {
-        let layout = Layout(text, for: place, automatic: automaticLayout), useAI = useAI && Self.isAvailable
+    /// Cleans up `text` and lays it out. Without `useAI`, only rules are used.
+    @MainActor func clean(_ text: String, useAI: Bool, automaticLayout: Bool) async -> String {
+        let layout = Layout(text, automatic: automaticLayout), useAI = useAI && Self.isAvailable
         // Past this, the rest of a long dictation gets the instant rule-based cleanup.
         let deadline = Date.now.addingTimeInterval(min(12, max(4, Double(text.count) / 120)))
         var out: [String] = []
@@ -88,6 +95,7 @@ final class Cleaner {
     }
 
     @MainActor private func clean(_ text: String, until deadline: Date) async -> String {
+        let text = TextCleanup.removeHedges(text)
         var out: [String] = []
         for part in Self.chunks(of: text) {
             var result: String?

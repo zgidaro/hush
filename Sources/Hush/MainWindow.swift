@@ -116,13 +116,13 @@ struct SettingsView: View {
                 Toggle(isOn: $settings.aiCleanup) {
                     Text("AI cleanup")
                     Text(Cleaner.isAvailable
-                         ? "Fixes punctuation and spoken corrections, and removes filler like “um”, “like” and “you know” when it means nothing. Uses Apple's model on this Mac and adds about a second."
+                         ? "Fixes punctuation and spoken corrections, and removes filler like “um”, “like” and “I don't know” when it means nothing. Uses Apple's model on this Mac and adds about a second."
                          : "Needs Apple Intelligence, which is off or unavailable on this Mac. Ums and uhs are still removed.")
                 }
                 .disabled(!Cleaner.isAvailable)
                 Toggle(isOn: $settings.automaticLayout) {
-                    Text("Emails, paragraphs and lists")
-                    Text("Adds line breaks by itself: greetings and sign-offs, a new paragraph when the topic changes, and numbered lists. Chat, code and terminals are left alone.")
+                    Text("Email layout")
+                    Text("When you start with a greeting or end with your name, it adds line breaks, paragraphs and numbered lists. Anything else stays one paragraph.")
                 }
             }
             Section {
@@ -134,7 +134,7 @@ struct SettingsView: View {
                 Label("Microphone, only while you're dictating", systemImage: "mic")
                 Label("Typing at your cursor", systemImage: "keyboard")
                 Label("No internet: macOS blocks it for this app", systemImage: "network.slash")
-                Label("The name of the app in front, to choose the layout", systemImage: "macwindow")
+                Label("The name of the app in front, to keep line breaks out of terminals", systemImage: "macwindow")
                 Label("No screen, files, contacts or calendar", systemImage: "eye.slash")
             }
             Section {

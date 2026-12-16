@@ -1,31 +1,16 @@
 import Foundation
 
-/// Where text is going, judged only by the name of the app in front.
-public enum Place: Sendable, Equatable {
-    case email, browser, document, chat, code, terminal, spreadsheet, other
-
-    public init(appName: String?) {
-        let name = (appName ?? "").lowercased()
-        func isOne(of names: [String]) -> Bool { names.contains { name == $0 || name.hasPrefix($0 + " ") } }
-        self = if isOne(of: ["mail", "gmail", "outlook", "microsoft outlook", "superhuman", "spark", "mimestream", "thunderbird", "airmail", "canary", "proton mail", "mailmate", "notion mail", "fastmail", "hey"]) { .email }
-        else if isOne(of: ["safari", "google chrome", "chromium", "arc", "dia", "firefox", "microsoft edge", "brave browser", "opera", "vivaldi", "orion", "zen", "comet", "chatgpt atlas"]) { .browser }
-        else if isOne(of: ["notes", "pages", "textedit", "microsoft word", "microsoft onenote", "bear", "ulysses", "craft"]) { .document }
-        else if isOne(of: ["messages", "slack", "whatsapp", "telegram", "signal", "discord", "microsoft teams", "messenger", "google chat", "beeper", "facetime"]) { .chat }
-        else if isOne(of: ["xcode", "code", "visual studio code", "cursor", "windsurf", "zed", "sublime text", "nova", "intellij idea", "webstorm", "pycharm", "android studio", "t3 code", "codex", "claude code", "conductor", "opencode", "antigravity", "kiro", "trae"]) { .code }
-        else if isOne(of: ["terminal", "iterm", "iterm2", "ghostty", "warp", "kitty", "alacritty", "wezterm", "hyper", "herdr"]) { .terminal }
-        else if isOne(of: ["microsoft excel", "numbers"]) { .spreadsheet }
-        else { .other }
-    }
-
-    /// Chat stays short and code stays as spoken, so those only get the line breaks you ask for.
-    var formatsItself: Bool { [.email, .browser, .document, .other].contains(self) }
-    /// Documents number lists on their own as you type, which would number them twice.
-    var takesLists: Bool { formatsItself && self != .document }
-}
-
-/// Line breaks: spoken ones, email greetings and sign-offs, lists and paragraphs.
+/// Line breaks. What you said decides the layout, not the app: a message that starts with a greeting or ends with
+/// your name is laid out like an email, and anything else stays one paragraph.
 /// Everything here is a rule. The AI only suggests where paragraphs start, and never supplies the words.
 public struct Layout: Equatable, Sendable {
+    /// In these, a line break would run a command or jump to another cell, so they never get one.
+    public static func lineBreaksAreSafe(inAppNamed name: String?) -> Bool {
+        let name = (name ?? "").lowercased()
+        return !["terminal", "iterm", "iterm2", "ghostty", "warp", "kitty", "alacritty", "wezterm", "hyper", "herdr", "microsoft excel", "numbers"]
+            .contains { name == $0 || name.hasPrefix($0 + " ") }
+    }
+
     public struct Block: Equatable, Sendable {
         public var text: String
         /// The line breaks before this block.
@@ -41,9 +26,8 @@ public struct Layout: Equatable, Sendable {
     private static let paragraph = "\n\n"
 
     /// With `automatic` off, only spoken line breaks are used.
-    public init(_ text: String, for place: Place, automatic: Bool = true) {
+    public init(_ text: String, automatic: Bool = true) {
         var parts = Self.spokenBreaks(text)
-        let automatic = automatic && place.formatsItself
         var greeting: String?, signOff: String?
 
         if automatic {
@@ -53,14 +37,13 @@ public struct Layout: Equatable, Sendable {
                 parts.removeLast()
                 parts[parts.count - 1].text += " " + name
             }
-            let count = TextCleanup.words(text).count
             let start = parts.firstIndex { !$0.text.isEmpty }
             let hello = start.flatMap { Self.splitGreeting(parts[$0].text) }
             let bye = parts.last.flatMap { Self.splitSignOff($0.text, recipient: hello?.greeting) }
-            let isEmail = place == .email
-                ? hello != nil || bye != nil
-                : hello != nil && (bye != nil || count >= (place == .browser ? 20 : Self.longBody))
-            if isEmail {
+            let isSigned = bye?.signOff.contains("\n") == true && bye?.rest.isEmpty == false
+            // "Hey, can you fix this?" greets nobody in particular, so it needs a signature too.
+            let greetsSomeone = hello.map { $0.greeting.contains(" ") && !($0.rest.isEmpty && parts.count == 1) } ?? false
+            if greetsSomeone || isSigned {
                 if let start, let hello { greeting = hello.greeting; parts[start].text = hello.rest }
                 // Taken again, because the greeting and sign-off can be in the same part.
                 if bye != nil, let last = parts.last, let bye = Self.splitSignOff(last.text, recipient: greeting) {
@@ -68,11 +51,12 @@ public struct Layout: Equatable, Sendable {
                 }
             }
         }
+        let isEmail = greeting != nil || signOff != nil
 
         if let greeting { blocks.append(Block(text: greeting, lead: "", isFinished: true)) }
         for (n, part) in parts.enumerated() where !part.text.isEmpty {
             let lead = n == 0 || (greeting != nil && blocks.count == 1) ? (greeting == nil ? "" : Self.paragraph) : part.lead
-            let list = automatic && place.takesLists ? Self.splitList(part.text) : nil
+            let list = isEmail ? Self.splitList(part.text) : nil
             if let list {
                 if !list.intro.isEmpty { blocks.append(Block(text: list.intro, lead: lead)) }
                 for (i, item) in list.items.enumerated() {
@@ -86,16 +70,10 @@ public struct Layout: Equatable, Sendable {
         if signOff == nil, let last = parts.last, last.text.isEmpty { blocks.append(Block(text: "", lead: last.lead, isFinished: true)) }
         if let signOff { blocks.append(Block(text: signOff, lead: blocks.isEmpty ? "" : Self.paragraph, isFinished: true)) }
 
-        if automatic {
+        if isEmail {
             for i in blocks.indices where !blocks[i].isFinished {
                 blocks[i].wantsParagraphs = TextCleanup.words(blocks[i].text).count >= Self.longBody && Self.sentences(of: blocks[i].text).count >= 3
             }
-        }
-        // "Hey Sam can you…" needs its comma wherever it goes.
-        if greeting == nil, let i = blocks.firstIndex(where: { !$0.isFinished }), place != .code, place != .terminal,
-           let hello = Self.splitGreeting(blocks[i].text), hello.greeting.contains(" "), !hello.rest.isEmpty,
-           blocks[i].text.hasPrefix(hello.greeting.dropLast() + " ") {
-            blocks[i].text.insert(",", at: blocks[i].text.index(blocks[i].text.startIndex, offsetBy: hello.greeting.count - 1))
         }
     }
 

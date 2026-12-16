@@ -143,7 +143,7 @@ final class Controller {
             let original = TextCleanup.normalize(try await engine.transcribe(samples))
             guard original.contains(where: { $0.isLetter || $0.isNumber }) else { return "Didn't hear anything" }
             let spelled = SpellCheck.applyCustomWords(settings.vocabulary, to: original)
-            let text = await cleaner.clean(spelled, for: Typist.place, useAI: settings.aiCleanup, automaticLayout: settings.automaticLayout)
+            let text = await cleaner.clean(spelled, useAI: settings.aiCleanup, automaticLayout: settings.automaticLayout && Typist.lineBreaksAreSafe)
             guard !text.isEmpty else { return "Didn't hear anything" }
 
             let private_ = Typist.isPasswordField
