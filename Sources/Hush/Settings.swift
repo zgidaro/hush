@@ -10,6 +10,9 @@ final class Settings {
     var aiCleanup = UserDefaults.standard.object(forKey: "aiCleanup") as? Bool ?? true {
         didSet { UserDefaults.standard.set(aiCleanup, forKey: "aiCleanup") }
     }
+    var automaticLayout = UserDefaults.standard.object(forKey: "automaticLayout") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(automaticLayout, forKey: "automaticLayout") }
+    }
     var customWords = UserDefaults.standard.string(forKey: "customWords") ?? "" {
         didSet { UserDefaults.standard.set(customWords, forKey: "customWords") }
     }

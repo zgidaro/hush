@@ -116,6 +116,10 @@ struct SettingsView: View {
                          : "Needs Apple Intelligence, which is off or unavailable on this Mac. Ums and uhs are still removed.")
                 }
                 .disabled(!Cleaner.isAvailable)
+                Toggle(isOn: $settings.automaticLayout) {
+                    Text("Emails, paragraphs and lists")
+                    Text("Puts greetings and sign-offs on their own lines, splits long text into paragraphs and numbers lists. Chat, code and terminals are left alone. You can also say “new line” or “new paragraph”.")
+                }
             }
             Section {
                 TextEditor(text: $settings.customWords).font(.body).frame(height: 70).accessibilityLabel("Custom words")
@@ -126,6 +130,7 @@ struct SettingsView: View {
                 Label("Microphone, only while you're dictating", systemImage: "mic")
                 Label("Typing at your cursor", systemImage: "keyboard")
                 Label("No internet: macOS blocks it for this app", systemImage: "network.slash")
+                Label("The name of the app in front, to choose the layout", systemImage: "macwindow")
                 Label("No screen, files, contacts or calendar", systemImage: "eye.slash")
             }
             Section {

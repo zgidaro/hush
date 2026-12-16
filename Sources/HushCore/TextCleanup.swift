@@ -53,7 +53,9 @@ public enum TextCleanup {
     /// or a spoken correction. Everything else appears right away.
     public static func needsAI(_ text: String) -> Bool {
         let w = words(text)
-        return hasCorrection(text) || w.contains { fillers.contains($0) || $0 == "like" || $0 == "basically" }
+        let t = tokens(text)
+        return hasCorrection(text) || w.contains { fillers.contains($0) || $0 == "basically" }
+            || t.indices.contains { t[$0].word == "like" && !likeHasMeaning(t, $0) }
             || text.localizedCaseInsensitiveContains("you know")
             || (1...3).contains { n in w.count >= n * 2 && (0...(w.count - n * 2)).contains { Array(w[$0..<$0 + n]) == Array(w[$0 + n..<$0 + n * 2]) } }
     }
@@ -193,7 +195,7 @@ public enum TextCleanup {
     }
 
     /// For each word in `a`, where it ended up in `b` (longest common subsequence), or nil if it was dropped.
-    private static func alignment(_ a: [String], _ b: [String]) -> [Int?] {
+    static func alignment(_ a: [String], _ b: [String]) -> [Int?] {
         var best = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
         for i in a.indices.reversed() { for j in b.indices.reversed() { best[i][j] = a[i] == b[j] ? best[i + 1][j + 1] + 1 : max(best[i + 1][j], best[i][j + 1]) } }
         var match = [Int?](repeating: nil, count: a.count), i = 0, j = 0

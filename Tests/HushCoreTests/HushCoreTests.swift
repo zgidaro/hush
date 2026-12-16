@@ -169,3 +169,88 @@ import Testing
     }
     @Test func shortAudioStaysWhole() { #expect(AudioSplitter.split([Float](repeating: 0.1, count: 16_000 * 25)).count == 1) }
 }
+
+@Suite struct LayoutTests {
+    func lay(_ text: String, _ place: Place = .email) -> String { let l = Layout(text, for: place); return l.joined(l.blocks.map(\.text)) }
+
+    @Test(arguments: [
+        ("Hi Sarah. Thanks for the contract. Can we talk on Thursday? Thanks, Zander.", "Hi Sarah,\n\nThanks for the contract. Can we talk on Thursday?\n\nThanks,\nZander"),
+        ("Hi Sarah. Thanks for the contract. Thanks Zander.", "Hi Sarah,\n\nThanks for the contract.\n\nThanks,\nZander"),
+        ("Hey Mike, quick update on the site. Best regards, Zander.", "Hey Mike,\n\nQuick update on the site.\n\nBest regards,\nZander"),
+        ("Um, hi Sarah and Tom can you send the file?", "Hi Sarah and Tom,\n\nCan you send the file?"),
+        ("Hi Sarah I'm running late.", "Hi Sarah,\n\nI'm running late."),
+        ("Dear Dr. Smith, the results are in. Sincerely, Anna Lee.", "Dear Dr. Smith,\n\nThe results are in.\n\nSincerely,\nAnna Lee"),
+        ("Good morning everyone. The office is closed. Thank you.", "Good morning everyone,\n\nThe office is closed.\n\nThank you."),
+        ("Can you send it by Friday? Thanks!", "Can you send it by Friday?\n\nThanks!"),
+        ("Hi Sarah, got it. Thanks, Sarah.", "Hi Sarah,\n\nGot it. Thanks, Sarah."),
+        ("Hi, Sarah, are you free?", "Hi Sarah,\n\nAre you free?"),
+        // Not greetings or sign-offs.
+        ("Hello world is a program.", "Hello world is a program."),
+        ("I told her thanks but no. We all send our best.", "I told her thanks but no. We all send our best."),
+        ("This one is the best.", "This one is the best."),
+        ("Please give them my regards.", "Please give them my regards."),
+        ("Tell him thanks for the help.", "Tell him thanks for the help."),
+        ("Hey.", "Hey,"),
+    ])
+    func emails(_ input: String, _ expected: String) { #expect(lay(input) == expected) }
+
+    @Test func layoutDependsOnTheApp() {
+        let short = "Hey Sam, can you send me the file?"
+        #expect(lay(short, .chat) == short)
+        #expect(lay(short, .browser) == short)
+        let email = "Hi Sam. Got the file. Thanks, Zander."
+        #expect(lay(email, .chat) == email)
+        #expect(lay(email, .terminal) == email)
+        #expect(lay(email, .browser) == "Hi Sam,\n\nGot the file.\n\nThanks,\nZander")
+        #expect(Place(appName: "Mail") == .email && Place(appName: "Safari") == .browser && Place(appName: "Code") == .code)
+        #expect(Place(appName: "T3 Code (Beta)") == .other && Place(appName: nil) == .other && Place(appName: "Mailbox") == .other)
+    }
+
+    @Test(arguments: [
+        ("The office is closed. New line. Please finish early. New paragraph. See you.", "The office is closed.\nPlease finish early.\n\nSee you."),
+        ("Buy milk, new line, buy eggs.", "Buy milk,\nBuy eggs."),
+        ("Milk. New line eggs.", "Milk. New line eggs."),
+        ("Milk. New line Eggs.", "Milk.\nEggs."),
+        ("That's it. New paragraph.", "That's it.\n\n"),
+        ("New paragraph. That's it.", "\n\nThat's it."),
+        ("New line.", "\n"),
+        ("We should launch a new line of products.", "We should launch a new line of products."),
+        ("Let's add a new paragraph.", "Let's add a new paragraph."),
+        ("It's simple. New line items go at the top.", "It's simple. New line items go at the top."),
+        ("It printed a new line. Then it stopped.", "It printed a new line. Then it stopped."),
+    ])
+    func spokenBreaks(_ input: String, _ expected: String) { #expect(lay(input, .chat) == expected) }
+
+    @Test func greetingsGetTheirComma() {
+        #expect(lay("Hey Sam can you send me the file?", .browser) == "Hey Sam, can you send me the file?")
+        #expect(lay("Hey Sam can you send me the file?", .chat) == "Hey Sam, can you send me the file?")
+        #expect(lay("Hi Sarah. Thanks.", .chat) == "Hi Sarah. Thanks.")
+    }
+
+    @Test func spokenBreaksInEmails() {
+        #expect(lay("Hi Sarah. New paragraph. The office is closed. New line. Finish early. New paragraph. Thanks, Zander.") == "Hi Sarah,\n\nThe office is closed.\nFinish early.\n\nThanks,\nZander")
+        #expect(lay("Hi Sarah. Got it. New paragraph. Thanks. New line. Zander.") == "Hi Sarah,\n\nGot it.\n\nThanks,\nZander")
+    }
+
+    @Test(arguments: [
+        ("I need three things from the store: first milk, second eggs, and third, some bread. Can you get those?", "I need three things from the store:\n1. Milk\n2. Eggs\n3. Some bread\n\nCan you get those?"),
+        ("Number one, call the bank. Number two, email Sam. Number three, book flights.", "1. Call the bank\n2. Email Sam\n3. Book flights"),
+        ("The first is the price. The second is the date. The third is the name.", "The first is the price. The second is the date. The third is the name."),
+        ("First, call the bank. Second, email Sam.", "First, call the bank. Second, email Sam."),
+        ("We came first, they came second, and you came third.", "We came first, they came second, and you came third."),
+    ])
+    func lists(_ input: String, _ expected: String) { #expect(lay(input) == expected) }
+
+    @Test func paragraphsKeepTheSpokenWords() {
+        // Real output from Apple's on-device model, which reworded the text.
+        let spoken = "I had a chance to read it and the team is happy. There are two things we'd like to change before we sign. The first is the price. Could you let me know if that works for you?"
+        let ai = "A chance was taken to read it, and the team is happy.\n\nThere are two things that need to be changed before signing. The first is the price.\n\nCould it be known if that works?"
+        #expect(Layout.copyParagraphs(from: ai, to: spoken) == "I had a chance to read it and the team is happy.\n\nThere are two things we'd like to change before we sign. The first is the price.\n\nCould you let me know if that works for you?")
+        #expect(Layout.copyParagraphs(from: "One block.", to: spoken) == nil)
+        #expect(Layout.copyParagraphs(from: "I had a chance to read it.\n\nThe team is happy.", to: spoken) == nil)
+        #expect(Layout.simpleParagraphs("It went well. They liked it. As for hiring, we need two. Start soon.") == "It went well. They liked it.\n\nAs for hiring, we need two. Start soon.")
+        #expect(Layout.simpleParagraphs("A b. C d. E f. G h. I j.") == "A b. C d. E f.\n\nG h. I j.")
+        #expect(Layout.simpleParagraphs("A b. C d. E f. G h.") == "A b. C d. E f. G h.")
+    }
+    @Test func skipsAIWhenLikeHasMeaning() { #expect(!TextCleanup.needsAI("There are two things we'd like to change.")) }
+}
