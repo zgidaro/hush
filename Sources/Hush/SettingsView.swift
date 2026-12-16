@@ -42,7 +42,8 @@ struct SettingsView: View {
                     Text("macOS blocks Hush from the internet.")
                 }
                 DisclosureGroup("What Hush can access") {
-                    Label("Microphone, only while you're dictating", systemImage: "mic")
+                    Label("Microphone, only while you're dictating or taking meeting notes", systemImage: "mic")
+                    Label("The Mac's sound, only while you're taking meeting notes", systemImage: "speaker.wave.2")
                     Label("Typing at your cursor", systemImage: "keyboard")
                     Label(
                         "The name of the app in front, to keep line breaks out of terminals", systemImage: "macwindow")

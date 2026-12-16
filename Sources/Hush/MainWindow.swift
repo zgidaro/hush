@@ -3,10 +3,14 @@ import AVFoundation
 import HushCore
 import SwiftUI
 
-enum MainTab: Hashable { case history, settings, setup }
+enum MainTab: Hashable { case meetings, history, settings, setup }
 
 @MainActor @Observable
-final class Navigation { var tab = MainTab.history }
+final class Navigation {
+    var tab = MainTab.history
+    /// The meeting that's open in the Meetings tab.
+    var meeting: UUID?
+}
 
 struct MainView: View {
     @Bindable var navigation: Navigation
@@ -15,6 +19,7 @@ struct MainView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Section", selection: $navigation.tab) {
+                Text("Meetings").tag(MainTab.meetings)
                 Text("History").tag(MainTab.history)
                 Text("Settings").tag(MainTab.settings)
                 Text("Setup").tag(MainTab.setup)
@@ -25,6 +30,7 @@ struct MainView: View {
             .padding(.vertical, 12)
             Divider()
             switch navigation.tab {
+            case .meetings: MeetingsView(navigation: navigation, controller: controller)
             case .history: HistoryView(controller: controller)
             case .settings: SettingsView(controller: controller, settings: controller.settings)
             case .setup: SetupView(controller: controller)

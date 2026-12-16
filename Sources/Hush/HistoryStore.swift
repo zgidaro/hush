@@ -13,9 +13,7 @@ final class HistoryStore {
 
     func load() {
         do {
-            let folder = try FileManager.default.url(
-                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            file = try HistoryFile(url: folder.appending(path: "Hush/history.log"), key: try Self.key())
+            file = try HistoryFile(url: Storage.folder().appending(path: "history.log"), key: Storage.key())
             refresh()
         } catch { self.error = "History is off: \(error.localizedDescription)" }
     }
@@ -36,8 +34,17 @@ final class HistoryStore {
     }
 
     private func refresh() { items = file?.items.reversed() ?? [] }
+}
 
-    private static func key() throws -> SymmetricKey {
+/// Where Hush keeps what it saves, and the key that encrypts it.
+enum Storage {
+    static func folder() throws -> URL {
+        try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        ).appending(path: "Hush")
+    }
+
+    static func key() throws -> SymmetricKey {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: "Hush history",

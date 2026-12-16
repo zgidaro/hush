@@ -9,6 +9,8 @@ protocol SpeechEngine: Sendable {
     func prepare() async throws
     /// `samples` is 16 kHz mono audio.
     func transcribe(_ samples: [Float]) async throws -> String
+    /// The same, with the time of each word. Meetings need it to put both sides in order.
+    func words(_ samples: [Float]) async throws -> [HeardWord]
     /// Frees the model's memory.
     func unload() async
 }
@@ -42,7 +44,19 @@ final class ParakeetEngine: SpeechEngine, @unchecked Sendable {
     func transcribe(_ samples: [Float]) async throws -> String {
         try await onQueue {
             try self.load()
-            return try AudioSplitter.split(samples).map(self.run).joined(separator: " ")
+            return try AudioSplitter.split(samples).map { try self.run($0).text }.joined(separator: " ")
+        }
+    }
+
+    func words(_ samples: [Float]) async throws -> [HeardWord] {
+        try await onQueue {
+            try self.load()
+            return try AudioSplitter.split(samples).flatMap { part in
+                let offset = Double(part.startIndex) / Recorder.sampleRate
+                return try self.run(part).words.map {
+                    HeardWord($0.text, start: $0.start + offset, end: $0.end + offset)
+                }
+            }
         }
     }
 
@@ -60,7 +74,7 @@ final class ParakeetEngine: SpeechEngine, @unchecked Sendable {
         if context == nil { throw SpeechError.modelFailed }
     }
 
-    private func run(_ samples: ArraySlice<Float>) throws -> String {
+    private func run(_ samples: ArraySlice<Float>) throws -> (text: String, words: [HeardWord]) {
         // Pad very short clips with silence.
         var audio = Array(samples)
         if audio.count < 17_600 { audio += [Float](repeating: 0, count: 17_600 - audio.count) }
@@ -68,8 +82,26 @@ final class ParakeetEngine: SpeechEngine, @unchecked Sendable {
         p.n_threads = Int32(max(2, min(6, ProcessInfo.processInfo.activeProcessorCount - 2)))
         p.no_context = true
         guard parakeet_full(context, p, audio, Int32(audio.count)) == 0 else { throw SpeechError.modelFailed }
-        return (0..<parakeet_full_n_segments(context)).compactMap {
-            parakeet_full_get_segment_text(context, $0).map { String(cString: $0) }
-        }.joined()
+        let segments = 0..<parakeet_full_n_segments(context)
+        let text = segments.compactMap { parakeet_full_get_segment_text(context, $0).map { String(cString: $0) } }
+        return (text.joined(), segments.flatMap(words))
+    }
+
+    /// The model hears pieces of words. A new word starts with a "▁".
+    private func words(inSegment segment: Int32) -> [HeardWord] {
+        (0..<parakeet_full_n_tokens(context, segment)).reduce(into: []) { words, i in
+            guard let raw = parakeet_full_get_token_text(context, segment, i) else { return }
+            let piece = String(cString: raw)
+            if piece.hasPrefix("<") { return }  // A control token, like <unk>.
+            let token = parakeet_full_get_token_data(context, segment, i)
+            // In hundredths of a second.
+            let start = Double(token.t0) / 100, end = Double(token.t1) / 100
+            if piece.hasPrefix("▁") || words.isEmpty {
+                words.append(HeardWord(piece.replacingOccurrences(of: "▁", with: ""), start: start, end: end))
+            } else {
+                words[words.count - 1].text += piece
+                words[words.count - 1].end = max(end, words[words.count - 1].end)
+            }
+        }
     }
 }

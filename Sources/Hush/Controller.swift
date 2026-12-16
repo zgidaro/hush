@@ -17,9 +17,10 @@ final class Controller {
     let settings = Settings()
     let history = HistoryStore()
     let meter = LevelMeter()
+    let meetings: Meetings
 
     @ObservationIgnored var needsSetup: (() -> Void)?
-    @ObservationIgnored private let transcriber = Transcriber()
+    @ObservationIgnored private let transcriber: Transcriber
     @ObservationIgnored private let recorder = Recorder()
     @ObservationIgnored private let trigger = TriggerMonitor()
     @ObservationIgnored private var escape: EscapeKey?
@@ -33,8 +34,15 @@ final class Controller {
 
     var isRecording: Bool { if case .listening = pill { true } else { false } }
 
+    init() {
+        transcriber = Transcriber()
+        meetings = Meetings(transcriber: transcriber, settings: settings)
+    }
+
     func launch() {
         history.load()
+        meetings.load()
+        meetings.onEnd = { [weak self] in self?.scheduleUnload() }
         OtherAudio.unmute()
         escape = EscapeKey { [weak self] in
             self?.cancel()
@@ -80,6 +88,17 @@ final class Controller {
         }
     }
 
+    /// Returns the new meeting, or nil if it couldn't start.
+    func startMeeting() -> UUID? {
+        refreshPermissions()
+        guard micStatus == .authorized else {
+            needsSetup?()
+            return nil
+        }
+        unload?.cancel()
+        return meetings.start()
+    }
+
     private func start(handsFree: Bool) {
         guard !isRecording else { return }
         refreshPermissions()
@@ -94,7 +113,8 @@ final class Controller {
         meter.reset()
         pill = .listening(handsFree: handsFree)
         escape?.isActive = true
-        if settings.muteAudio { OtherAudio.mute() }
+        // In a meeting, muting would silence the others, for you and for the transcript.
+        if settings.muteAudio, !meetings.isActive { OtherAudio.mute() }
         Task {
             do {
                 try await recorder.start()
@@ -199,9 +219,10 @@ final class Controller {
     /// Gives the model's memory back after five quiet minutes.
     private func scheduleUnload() {
         unload?.cancel()
-        unload = Task { [transcriber] in
+        unload = Task { [transcriber, meetings] in
             try? await Task.sleep(for: .seconds(300))
-            if !Task.isCancelled { await transcriber.unload() }
+            // A meeting still needs it. This starts again when the meeting ends.
+            if !Task.isCancelled, !meetings.isActive { await transcriber.unload() }
         }
     }
 }

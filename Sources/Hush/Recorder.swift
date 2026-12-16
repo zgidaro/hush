@@ -35,20 +35,27 @@ final class Recorder: @unchecked Sendable {
         }
     }
 
+    /// What was recorded since the last time, while recording goes on. For meetings, which are too long to keep.
+    func take() -> [Float] {
+        lock.withLock {
+            defer { samples = [] }
+            return samples
+        }
+    }
+
     private func open() throws {
         close()
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.noMicrophone }
-        let mono = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
-        let target = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32, sampleRate: Self.sampleRate, channels: 1, interleaved: false)!
-        guard let converter = AVAudioConverter(from: mono, to: target) else { throw RecorderError.noMicrophone }
+        guard let resampler = Resampler(from: format) else { throw RecorderError.noMicrophone }
 
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            self?.receive(buffer, mono: mono, target: target, converter: converter)
+            guard let self, let (new, loudness) = resampler.convert(buffer) else { return }
+            lock.withLock { self.samples += new }
+            let decibels = 10 * log10(max(loudness, 1e-10))
+            onLevel?(max(0, min(1, (decibels + 55) / 40)))
         }
         engine.prepare()
         do {
@@ -74,13 +81,38 @@ final class Recorder: @unchecked Sendable {
         engine = nil
     }
 
-    private func receive(
-        _ buffer: AVAudioPCMBuffer, mono: AVAudioFormat, target: AVAudioFormat, converter: AVAudioConverter
-    ) {
+    /// The loudest 50 ms in the clip. Near zero means nobody spoke or the microphone is muted.
+    static func peakLoudness(_ samples: [Float]) -> Float {
+        stride(from: 0, to: samples.count, by: 800).map { start -> Float in
+            let window = samples[start..<min(start + 800, samples.count)]
+            return sqrt(window.reduce(0) { $0 + $1 * $1 } / Float(window.count))
+        }.max() ?? 0
+    }
+}
+
+/// Turns sound in any format into the 16 kHz mono the speech model takes.
+final class Resampler {
+    private let mono: AVAudioFormat, target: AVAudioFormat, converter: AVAudioConverter
+
+    init?(from format: AVAudioFormat) {
+        guard
+            let mono = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false),
+            let target = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: Recorder.sampleRate, channels: 1, interleaved: false),
+            let converter = AVAudioConverter(from: mono, to: target)
+        else { return nil }
+        self.mono = mono
+        self.target = target
+        self.converter = converter
+    }
+
+    /// `loudness` is the average energy of the sound.
+    func convert(_ buffer: AVAudioPCMBuffer) -> (samples: [Float], loudness: Float)? {
         let frames = Int(buffer.frameLength), channels = Int(buffer.format.channelCount)
         guard frames > 0, let source = buffer.floatChannelData,
             let mixed = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength)
-        else { return }
+        else { return nil }
         mixed.frameLength = buffer.frameLength
         let out = mixed.floatChannelData![0]
         var energy: Float = 0
@@ -92,7 +124,7 @@ final class Recorder: @unchecked Sendable {
         }
 
         let capacity = AVAudioFrameCount(Double(frames) * target.sampleRate / mono.sampleRate) + 32
-        guard let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
+        guard let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
         var fed = false
         converter.convert(to: converted, error: nil) { _, status in
             if fed {
@@ -104,18 +136,7 @@ final class Recorder: @unchecked Sendable {
             return mixed
         }
         let new = UnsafeBufferPointer(start: converted.floatChannelData![0], count: Int(converted.frameLength))
-        lock.withLock { samples.append(contentsOf: new) }
-
-        let decibels = 10 * log10(max(energy / Float(frames), 1e-10))
-        onLevel?(max(0, min(1, (decibels + 55) / 40)))
-    }
-
-    /// The loudest 50 ms in the clip. Near zero means nobody spoke or the microphone is muted.
-    static func peakLoudness(_ samples: [Float]) -> Float {
-        stride(from: 0, to: samples.count, by: 800).map { start -> Float in
-            let window = samples[start..<min(start + 800, samples.count)]
-            return sqrt(window.reduce(0) { $0 + $1 * $1 } / Float(window.count))
-        }.max() ?? 0
+        return (Array(new), energy / Float(frames))
     }
 }
 

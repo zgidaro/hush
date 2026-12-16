@@ -7,6 +7,8 @@ import Security
 /// It can also clean up something for you to look at:
 /// - 16 kHz mono 16-bit audio on standard input, with custom words in `HUSH_WORDS`, separated by commas
 /// - text in `HUSH_TEXT`, one dictation per line
+/// - a meeting, with `HUSH_MEETING=1`: stereo audio on standard input, you on the left and the others on the right.
+///   What you typed yourself goes in `HUSH_NOTES`.
 @MainActor
 enum SelfCheck {
     private static var passed = true
@@ -22,7 +24,12 @@ enum SelfCheck {
         } else if isatty(STDIN_FILENO) == 0 {
             let input = FileHandle.standardInput.readDataToEndOfFile()
             let samples = input.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
-            if !samples.isEmpty { await transcribe(samples) }
+            if samples.isEmpty {
+            } else if ProcessInfo.processInfo.environment["HUSH_MEETING"] != nil {
+                await takeNotes(samples)
+            } else {
+                await transcribe(samples)
+            }
         }
         exit(passed ? 0 : 1)
     }
@@ -69,6 +76,43 @@ enum SelfCheck {
             report("Speech", false, error.localizedDescription)
         }
         await transcriber.unload()
+    }
+
+    /// Plays a recording through the same steps as a live meeting, one second at a time.
+    private static func takeNotes(_ stereo: [Float]) async {
+        let words = ProcessInfo.processInfo.environment["HUSH_WORDS"]?.split(separator: ",").map(String.init) ?? []
+        let transcriber = Transcriber()
+        var mine = LiveAudio(), theirs = LiveAudio(), meeting = Meeting(date: .now)
+        meeting.jottings = ProcessInfo.processInfo.environment["HUSH_NOTES"] ?? ""
+        let second = Int(Recorder.sampleRate), frames = stereo.count / 2
+        do {
+            let start = Date.now
+            for from in stride(from: 0, to: frames, by: second) {
+                let range = from..<min(from + second, frames), isFinal = range.upperBound == frames
+                let elapsed = Double(range.upperBound) / Recorder.sampleRate
+                mine.add(range.map { stereo[$0 * 2] }, elapsed: elapsed)
+                theirs.add(range.map { stereo[$0 * 2 + 1] }, elapsed: elapsed)
+                for (speaker, piece) in theirs.take(isFinal: isFinal).map({ (Meeting.Speaker.them, $0) })
+                    + mine.take(isFinal: isFinal).map({ (Meeting.Speaker.me, $0) })
+                where Recorder.peakLoudness(piece.samples) > 0.002 {
+                    meeting.lines += try await transcriber.lines(
+                        speaker, piece.samples, offset: piece.start, customWords: words)
+                }
+            }
+            await transcriber.unload()
+            let heardAt = Date.now
+            let prompt = MeetingNotes.prompt(for: meeting)
+            print(prompt + "\n")
+            let notes = try await GemmaWriter().write(instructions: MeetingNotes.instructions, prompt: prompt) { _ in }
+            print(notes + "\n")
+            print(
+                String(
+                    format: "%.0f s of audio, transcribed in %.1f s, notes in %.1f s",
+                    Double(frames) / Recorder.sampleRate, heardAt.timeIntervalSince(start),
+                    Date.now.timeIntervalSince(heardAt)))
+        } catch {
+            report("Meeting", false, error.localizedDescription)
+        }
     }
 
     private static func entitlements() -> Set<String> {

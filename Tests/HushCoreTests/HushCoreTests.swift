@@ -410,3 +410,133 @@ import Testing
         #expect(Layout.simpleParagraphs("A b. C d. E f. G h.") == "A b. C d. E f. G h.")
     }
 }
+
+@Suite struct MeetingTests {
+    private func line(_ speaker: Meeting.Speaker, _ start: Double, _ end: Double, _ text: String) -> Meeting.Line {
+        Meeting.Line(speaker, start: start, end: end, text: text)
+    }
+
+    private func meeting(_ lines: [Meeting.Line]) -> Meeting {
+        var meeting = Meeting(date: .now)
+        meeting.lines = lines
+        return meeting
+    }
+
+    @Test func pausesEndLines() {
+        let words = [
+            HeardWord("Can", start: 1, end: 1.2), HeardWord("we?", start: 1.3, end: 1.5),
+            HeardWord("Good.", start: 3, end: 3.4),
+        ]
+        #expect(Meeting.lines(.me, from: words) == [line(.me, 1, 1.5, "Can we?"), line(.me, 3, 3.4, "Good.")])
+        #expect(Meeting.lines(.me, from: []) == [])
+    }
+
+    @Test func putsBothSidesInOrder() {
+        let m = meeting([
+            line(.me, 0, 2, "Shall we start?"), line(.me, 9, 10, "Great."),
+            line(.them, 3, 5, "Yes."), line(.them, 5.9, 8, "The budget is approved."),
+        ])
+        #expect(
+            m.conversation == [
+                line(.me, 0, 2, "Shall we start?"), line(.them, 3, 8, "Yes. The budget is approved."),
+                line(.me, 9, 10, "Great."),
+            ])
+    }
+
+    @Test func removesEchoFromTheSpeakers() {
+        let theirs = line(.them, 10, 14, "We should move the launch to March, because testing is late.")
+        // The microphone hears it a little later, and not perfectly.
+        let echo = line(.me, 10.2, 14.3, "we should move the lunch to March because testing is late")
+        let answer = line(.me, 15, 17, "I agree, March works for me.")
+        #expect(meeting([echo, answer, theirs]).conversation == [theirs, answer])
+        // Your answer in the middle of an echo stays.
+        let hello = line(.them, 10, 16, "Okay, hello everybody. I'm Sarah, the project manager.")
+        let mixed = line(.me, 10, 16, "Okay, hello everybody. Hi, good morning. I'm Sarah, the project manager.")
+        #expect(
+            meeting([mixed, hello]).conversation.map(\.text) == [
+                "Okay, hello everybody. I'm Sarah, the project manager.", "Hi, good morning.",
+            ])
+        // The same words half a minute later are you repeating them.
+        let repeated = line(.me, 40, 44, "We should move the launch to March because testing is late.")
+        #expect(meeting([repeated, theirs]).conversation == [theirs, repeated])
+        // Talking at the same time isn't an echo.
+        let over = line(.me, 11, 13, "Sorry, can I ask about pricing first?")
+        #expect(meeting([over, theirs]).conversation == [theirs, over])
+    }
+
+    @Test func handsOutAudioInPiecesAndLosesNothing() {
+        var audio = LiveAudio(rate: 100), pieces: [LiveAudio.Piece] = []
+        let sound = (0..<4_000).map { Float($0 % 7) + 1 }
+        for start in stride(from: 0, to: sound.count, by: 100) {
+            audio.add(Array(sound[start..<start + 100]), elapsed: Double(start + 100) / 100)
+            pieces += audio.take()
+        }
+        #expect(pieces.count >= 2)
+        pieces += audio.take(isFinal: true)
+        #expect(pieces.flatMap(\.samples) == sound)
+        #expect(pieces.dropLast().allSatisfy { (800...1_600).contains($0.samples.count) })
+        var end = 0.0
+        for piece in pieces {
+            #expect(abs(piece.start - end) < 0.001)
+            end = piece.start + Double(piece.samples.count) / 100
+        }
+        #expect(audio.take(isFinal: true) == [])
+    }
+
+    @Test func missingSoundBecomesSilence() {
+        var audio = LiveAudio(rate: 100)
+        audio.add([1, 1], elapsed: 3)
+        audio.add([2, 2], elapsed: 3.1)  // Only slightly late: nothing is missing.
+        let pieces = audio.take(isFinal: true)
+        #expect(pieces.map(\.samples) == [[Float](repeating: 0, count: 298) + [1, 1, 2, 2]])
+    }
+
+    @Test func promptCarriesYourNotes() {
+        var m = meeting([line(.me, 0, 1, "Hi."), line(.them, 2, 3, "Hello.")])
+        #expect(MeetingNotes.prompt(for: m) == "Transcript:\n\nMe: Hi.\nThem: Hello.")
+        m.jottings = " budget 5k\n"
+        #expect(MeetingNotes.prompt(for: m).hasSuffix("\n\nbudget 5k"))
+        // With everyone in one room, all of it came from your microphone, but it isn't all you.
+        let room = meeting([line(.me, 0, 1, "Hi."), line(.me, 9, 10, "Hello.")])
+        #expect(room.isInPerson)
+        #expect(MeetingNotes.prompt(for: room).hasSuffix(")\nHi.\nHello."))
+    }
+
+    @Test func readsTheAnswer() {
+        let answer = "# Launch plan\n\nWe moved it.\n\n## Next steps\n- Sam: **book** it\n  - by Friday\n"
+        let (title, body) = MeetingNotes.split(answer)
+        #expect(title == "Launch plan")
+        #expect(
+            MeetingNotes.blocks(body) == [
+                .paragraph("We moved it."), .heading("Next steps"), .bullet("Sam: **book** it", level: 0),
+                .bullet("by Friday", level: 1),
+            ])
+        #expect(MeetingNotes.split("No title here.") == ("", "No title here."))
+        #expect(MeetingNotes.split("# Only a title") == ("Only a title", ""))
+    }
+
+    @Test func filesAreEncryptedAndSurviveRestart() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let key = SymmetricKey(size: .bits256)
+        let files = try MeetingFiles(folder: folder, key: key)
+        var first = meeting([line(.them, 0, 1, "secret plan")])
+        let second = Meeting(date: first.date + 60)
+        try files.save(first)
+        try files.save(second)
+        first.notes = "Done"
+        try files.save(first)
+        let loaded = try MeetingFiles(folder: folder, key: key).load()
+        #expect(loaded.meetings.map(\.id) == [second.id, first.id])
+        #expect(loaded.meetings.last?.notes == "Done")
+        #expect(loaded.unreadable == 0)
+        let raw = try Data(contentsOf: folder.appending(path: first.id.uuidString + ".meeting"))
+        #expect(raw.range(of: Data("secret".utf8)) == nil)
+
+        // With another key, nothing is readable and nothing is lost.
+        let locked = try MeetingFiles(folder: folder, key: SymmetricKey(size: .bits256)).load()
+        #expect(locked.meetings.isEmpty && locked.unreadable == 2)
+        try files.remove(second.id)
+        #expect(try files.load().meetings.map(\.id) == [first.id])
+    }
+}

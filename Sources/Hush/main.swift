@@ -14,16 +14,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.mainMenu = Self.mainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Hush")
         statusItem.menu = NSMenu()
         statusItem.menu?.delegate = self
         pill = PillPanel(controller: controller)
         controller.needsSetup = { [weak self] in self?.open(.setup) }
         controller.launch()
+        showMeetingInMenuBar()
         if controller.micStatus != .authorized || !controller.canType { open(.setup) }
     }
 
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        Task {
+            await controller.meetings.shutDown()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_: Notification) { OtherAudio.unmute() }
+
+    /// The icon changes while a meeting is being recorded, so you never forget that it is.
+    private func showMeetingInMenuBar() {
+        let isRecording = withObservationTracking {
+            controller.meetings.isRecording
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { self?.showMeetingInMenuBar() }
+        }
+        statusItem.button?.image = NSImage(
+            systemSymbolName: isRecording ? "record.circle" : "waveform",
+            accessibilityDescription: isRecording ? "Hush, recording a meeting" : "Hush")
+    }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool {
         open(.history)
@@ -42,6 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(controller.isRecording ? "Stop Dictation" : "Start Dictation", #selector(toggle))
         add("Copy Last Dictation", #selector(copyLast), enabled: controller.lastText != nil)
         menu.addItem(.separator())
+        let meetings = controller.meetings
+        add(
+            meetings.isRecording ? "Stop Meeting Notes" : "Start Meeting Notes", #selector(toggleMeeting),
+            enabled: meetings.isRecording || !meetings.isActive)
+        add("Meetings…", #selector(openMeetings))
+        menu.addItem(.separator())
         add("History…", #selector(openHistory))
         add("Settings…", #selector(openSettings), key: ",")
         add("Setup…", #selector(openSetup))
@@ -51,6 +77,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggle() { controller.toggleFromMenu() }
     @objc private func copyLast() { if let text = controller.lastText { Typist.copy(text) } }
+    @objc private func toggleMeeting() {
+        if controller.meetings.isRecording {
+            Task { await controller.meetings.stop() }
+            open(.meetings)
+        } else if let id = controller.startMeeting() {
+            navigation.meeting = id
+            open(.meetings)
+        }
+    }
+    @objc private func openMeetings() { open(.meetings) }
     @objc private func openHistory() { open(.history) }
     @objc private func openSettings() { open(.settings) }
     @objc private func openSetup() { open(.setup) }

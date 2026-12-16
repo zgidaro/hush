@@ -18,6 +18,22 @@ final class Transcriber {
         TextCleanup.normalize(try await engine.transcribe(samples))
     }
 
+    /// What one side of a meeting said, starting `offset` seconds into it.
+    func lines(
+        _ speaker: Meeting.Speaker, _ samples: [Float], offset: Double, customWords: [String]
+    ) async throws -> [Meeting.Line] {
+        let words = try await engine.words(samples).map {
+            HeardWord($0.text, start: $0.start + offset, end: $0.end + offset)
+        }
+        return Meeting.lines(speaker, from: words).compactMap { line in
+            var line = line
+            let spelled = Vocabulary.apply(
+                customWords, to: TextCleanup.normalize(line.text), isRealWord: Self.isRealWord)
+            line.text = TextCleanup.removeFillers(spelled)
+            return line.text.contains { $0.isLetter || $0.isNumber } ? line : nil
+        }
+    }
+
     func finish(_ heard: String, customWords: [String], useAI: Bool, automaticLayout: Bool) async -> String {
         let spelled = Vocabulary.apply(customWords, to: heard, isRealWord: Self.isRealWord)
         return await cleaner.clean(spelled, useAI: useAI, automaticLayout: automaticLayout)
