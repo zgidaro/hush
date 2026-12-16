@@ -20,7 +20,7 @@ The first run downloads the speech model and the whisper.cpp source, which also 
 
 Other sound is muted while you talk and comes back when you stop. You can turn that off in Settings.
 
-Hush adds line breaks by itself. In email apps, the greeting and sign-off go on their own lines. Text of about 25 words or more gets a new paragraph where the topic changes, and "first… second… third…" becomes a numbered list. In a browser Hush can't tell Gmail from any other page, so the email layout needs a greeting plus a sign-off, or a greeting and at least 20 words. Chat and code editors only get the line breaks you ask for. Terminals and spreadsheets get none.
+Hush adds line breaks by itself. In email apps, the greeting and sign-off go on their own lines. Text of about 25 words or more gets a new paragraph where the topic changes, and "first… second… third…" becomes a numbered list. In a browser Hush can't tell Gmail from any other page, so the email layout needs a greeting plus a sign-off, or a greeting and at least 20 words. Chat and coding apps only get the line breaks you ask for. Terminals and spreadsheets get none.
 
 To force a line break, say "new line" or "new paragraph" with a short pause around it. You never have to.
 

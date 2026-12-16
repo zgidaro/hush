@@ -203,7 +203,8 @@ import Testing
         #expect(lay(email, .terminal) == email)
         #expect(lay(email, .browser) == "Hi Sam,\n\nGot the file.\n\nThanks,\nZander")
         #expect(Place(appName: "Mail") == .email && Place(appName: "Safari") == .browser && Place(appName: "Code") == .code)
-        #expect(Place(appName: "T3 Code (Beta)") == .other && Place(appName: nil) == .other && Place(appName: "Mailbox") == .other)
+        #expect(Place(appName: "T3 Code (Beta)") == .code && Place(appName: "Herdr") == .terminal && Place(appName: "Terminal") == .terminal)
+        #expect(Place(appName: nil) == .other && Place(appName: "Mailbox") == .other)
     }
 
     @Test(arguments: [

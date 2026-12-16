@@ -11,7 +11,7 @@ public enum Place: Sendable, Equatable {
         else if isOne(of: ["safari", "google chrome", "chromium", "arc", "dia", "firefox", "microsoft edge", "brave browser", "opera", "vivaldi", "orion", "zen", "comet", "chatgpt atlas"]) { .browser }
         else if isOne(of: ["notes", "pages", "textedit", "microsoft word", "microsoft onenote", "bear", "ulysses", "craft"]) { .document }
         else if isOne(of: ["messages", "slack", "whatsapp", "telegram", "signal", "discord", "microsoft teams", "messenger", "google chat", "beeper", "facetime"]) { .chat }
-        else if isOne(of: ["xcode", "code", "visual studio code", "cursor", "windsurf", "zed", "sublime text", "nova", "intellij idea", "webstorm", "pycharm", "android studio"]) { .code }
+        else if isOne(of: ["xcode", "code", "visual studio code", "cursor", "windsurf", "zed", "sublime text", "nova", "intellij idea", "webstorm", "pycharm", "android studio", "t3 code", "codex", "claude code", "conductor", "opencode", "antigravity", "kiro", "trae"]) { .code }
         else if isOne(of: ["terminal", "iterm", "iterm2", "ghostty", "warp", "kitty", "alacritty", "wezterm", "hyper", "herdr"]) { .terminal }
         else if isOne(of: ["microsoft excel", "numbers"]) { .spreadsheet }
         else { .other }
