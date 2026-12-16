@@ -11,10 +11,11 @@ cp "$(swift build -c release --show-bin-path)/Hush" "$APP/Contents/MacOS/"
 cp Support/Info.plist "$APP/Contents/"
 cp -c models/ggml-parakeet-tdt-0.6b-v3-q8_0.bin "$APP/Contents/Resources/"
 cp Support/Licenses.txt "$APP/Contents/Resources/"
-if [ ! -f build/AppIcon.icns ]; then
-  swift scripts/icon.swift build/AppIcon.iconset && iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
+ICON=${ICON:-bubble}
+if [ scripts/icon.swift -nt "build/$ICON.icns" ]; then
+  swift scripts/icon.swift "build/$ICON.iconset" "$ICON" && iconutil -c icns "build/$ICON.iconset" -o "build/$ICON.icns"
 fi
-cp build/AppIcon.icns "$APP/Contents/Resources/"
+cp "build/$ICON.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 # A real certificate keeps your permissions across rebuilds. Without one, macOS asks again each time.
 IDENTITY=${HUSH_IDENTITY:-$(security find-identity -v -p codesigning | awk '/"/{print $2; exit}')}

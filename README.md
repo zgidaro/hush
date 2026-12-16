@@ -1,9 +1,13 @@
+<img src="docs/icon.png" width="112" alt="Hush icon: a speech bubble with its eyes closed"> <img src="docs/pill.png" width="112" alt="The black pill with sound bars that shows while you dictate">
+
 # Hush
 
 Private dictation for Mac. Hold Fn, talk, let go, and the text is typed at your cursor. Everything runs on your Mac.
 
 ## Install
 
+    git clone https://github.com/zgidaro/hush.git
+    cd hush
     make install
 
 The first run downloads the speech model and the whisper.cpp source, which also runs Parakeet (about 700 MB). It needs an Apple silicon Mac with macOS 26 or later, and Xcode.
@@ -64,10 +68,8 @@ Bigger Whisper turbo files and beam search made no real difference, so Whisper w
 - `make test` runs the logic tests.
 - `swift run Hush --render <folder>` saves a picture of every screen.
 - `build/Hush.app/Contents/MacOS/Hush --check < audio.pcm` transcribes 16 kHz mono 16-bit audio.
+- `ICON=pill make install` uses the pill as the app icon.
 
-## Before selling it
+## License
 
-- Check that the name "Hush" is free to use, then settle the bundle ID. Changing it later resets everyone's permissions and history.
-- Sign with a Developer ID certificate and notarize.
-- The app can't go online, so license keys need to be checked offline with a signature.
-- Updates need a plan for the same reason: the Mac App Store, or a separate updater.
+MIT, see [LICENSE](LICENSE). Hush is built on [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). Their notices are in [Support/Licenses.txt](Support/Licenses.txt) and in the app.
