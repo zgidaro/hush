@@ -38,6 +38,7 @@ final class Controller {
 
     func launch() {
         history.load()
+        OtherAudio.unmute()
         escape = EscapeKey { [weak self] in self?.cancel(); self?.trigger.reset() }
         recorder.onLevel = { [weak self] level in
             DispatchQueue.main.async { self?.meter.hear(level) }
@@ -78,6 +79,7 @@ final class Controller {
         meter.reset()
         pill = .listening(handsFree: handsFree)
         escape?.isActive = true
+        if settings.muteAudio { OtherAudio.mute() }
         opening = Task { try await recorder.start() }
         // Load both models while you talk, so they're ready when you stop.
         Task { try? await engine.prepare() }
@@ -90,7 +92,7 @@ final class Controller {
             self?.finish()
         }
         Task { [opening] in
-            do { try await opening?.value } catch { self.trigger.reset(); self.endRecording(); self.show(error.localizedDescription) }
+            do { try await opening?.value } catch { self.trigger.reset(); self.endRecording(); OtherAudio.unmute(); self.show(error.localizedDescription) }
         }
     }
 
@@ -100,10 +102,17 @@ final class Controller {
         pill = waiting > 0 ? .working : .hidden
     }
 
+    private func stopRecorder() async -> [Float] {
+        let samples = await recorder.stop()
+        // You may already be dictating again.
+        if !isRecording { OtherAudio.unmute() }
+        return samples
+    }
+
     private func cancel() {
         guard isRecording else { return }
         endRecording()
-        Task { _ = await recorder.stop() }
+        Task { _ = await stopRecorder() }
         scheduleUnload()
     }
 
@@ -115,7 +124,7 @@ final class Controller {
         let audio = Task { () -> [Float] in
             // The last syllable is still on its way from the microphone.
             try? await Task.sleep(for: .milliseconds(120))
-            return await recorder.stop()
+            return await stopRecorder()
         }
         // One at a time, so dictations are typed in the order you said them.
         queue = Task {

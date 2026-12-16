@@ -13,6 +13,9 @@ final class Settings {
     var automaticLayout = UserDefaults.standard.object(forKey: "automaticLayout") as? Bool ?? true {
         didSet { UserDefaults.standard.set(automaticLayout, forKey: "automaticLayout") }
     }
+    var muteAudio = UserDefaults.standard.object(forKey: "muteAudio") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(muteAudio, forKey: "muteAudio") }
+    }
     var customWords = UserDefaults.standard.string(forKey: "customWords") ?? "" {
         didSet { UserDefaults.standard.set(customWords, forKey: "customWords") }
     }

@@ -1,4 +1,4 @@
-<img src="docs/icon.png" width="112" alt="Hush icon: a speech bubble with its eyes closed"> <img src="docs/pill.png" width="112" alt="The black pill with sound bars that shows while you dictate">
+<img src="docs/icon.png" width="128" alt="Hush icon: a black pill with white sound bars on orange">
 
 # Hush
 
@@ -18,6 +18,8 @@ The first run downloads the speech model and the whisper.cpp source, which also 
 - **Double-tap Fn** to talk hands-free, press it once to stop.
 - **Esc** cancels.
 - Say **"new line"** or **"new paragraph"** for a line break. Pause around it, so it isn't taken for part of the sentence.
+
+Other sound is muted while you talk and comes back when you stop. You can turn that off in Settings.
 
 In email apps, the greeting and sign-off go on their own lines. Long text is split into paragraphs, and "first… second… third…" becomes a numbered list. In a browser Hush can't tell Gmail from any other page, so the email layout needs a greeting plus a sign-off, or a greeting and at least 20 words. Chat and code editors only get the line breaks you ask for. Terminals and spreadsheets get none.
 
@@ -68,7 +70,6 @@ Bigger Whisper turbo files and beam search made no real difference, so Whisper w
 - `make test` runs the logic tests.
 - `swift run Hush --render <folder>` saves a picture of every screen.
 - `build/Hush.app/Contents/MacOS/Hush --check < audio.pcm` transcribes 16 kHz mono 16-bit audio.
-- `ICON=pill make install` uses the pill as the app icon.
 
 ## License
 

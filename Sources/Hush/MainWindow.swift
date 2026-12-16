@@ -106,6 +106,10 @@ struct SettingsView: View {
             Section {
                 Picker("Dictation key", selection: $settings.trigger) { ForEach(TriggerKey.allCases) { Text($0.name).tag($0) } }
                     .onChange(of: settings.trigger) { controller.triggerChanged() }
+                Toggle(isOn: $settings.muteAudio) {
+                    Text("Mute other audio while I talk")
+                    Text("So music, videos and calls don't end up in your dictation. The sound comes back when you stop.")
+                }
                 Toggle("Open Hush when I log in", isOn: $settings.launchAtLogin)
             }
             Section {

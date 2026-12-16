@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if controller.micStatus != .authorized || !controller.canType { open(.setup) }
     }
 
+    func applicationWillTerminate(_: Notification) { OtherAudio.unmute() }
+
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { open(.history); return false }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

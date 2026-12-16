@@ -1,10 +1,9 @@
-// Draws the app icon. Usage: swift scripts/icon.swift <output.iconset or file.png> [bubble|pill]
+// Draws the app icon. Usage: swift scripts/icon.swift <output.iconset or file.png>
 import AppKit
 
 func color(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
     NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
 }
-func point(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: x, y: y) }
 
 // Everything is drawn on a 1024-point canvas with y going down. The tile follows Apple's icon grid.
 func tile(_ top: Int, _ bottom: Int) {
@@ -13,29 +12,8 @@ func tile(_ top: Int, _ bottom: Int) {
     NSGradient(starting: color(top), ending: color(bottom))!.draw(in: shape, angle: 90)
 }
 
-func bubble() {
-    tile(0x8FA6FF, 0x6A7FF0)
-    NSColor.white.setFill()
-    NSBezierPath(roundedRect: NSRect(x: 222, y: 270, width: 580, height: 430), xRadius: 200, yRadius: 200).fill()
-    let tail = NSBezierPath()
-    tail.move(to: point(318, 600))
-    tail.curve(to: point(270, 806), controlPoint1: point(326, 700), controlPoint2: point(312, 766))
-    tail.curve(to: point(500, 680), controlPoint1: point(370, 800), controlPoint2: point(460, 756))
-    tail.close()
-    tail.fill()
-    color(0x2B3470).set()
-    for x in [402, 622] as [CGFloat] {
-        let eye = NSBezierPath()
-        eye.move(to: point(x - 52, 462))
-        eye.curve(to: point(x + 52, 462), controlPoint1: point(x - 34, 512), controlPoint2: point(x + 34, 512))
-        eye.lineWidth = 30
-        eye.lineCapStyle = .round
-        eye.stroke()
-    }
-    NSBezierPath(ovalIn: NSRect(x: 490, y: 552, width: 44, height: 52)).fill()
-}
-
-func pill() {
+/// The dictation pill, as it looks while you talk.
+func icon() {
     tile(0xFFC48A, 0xF0764F)
     NSGraphicsContext.saveGraphicsState()
     let shadow = NSShadow()
@@ -53,7 +31,6 @@ func pill() {
 }
 
 let out = CommandLine.arguments[1]
-let draw = CommandLine.arguments.dropFirst(2).first == "pill" ? pill : bubble
 
 func write(_ pixels: Int, to path: String) throws {
     let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -61,7 +38,7 @@ func write(_ pixels: Int, to path: String) throws {
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
     context.translateBy(x: 0, y: CGFloat(pixels))
     context.scaleBy(x: CGFloat(pixels) / 1024, y: -CGFloat(pixels) / 1024)
-    draw()
+    icon()
     try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: path))
 }
 
