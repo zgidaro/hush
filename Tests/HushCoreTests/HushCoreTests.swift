@@ -49,6 +49,32 @@ import Testing
     ])
     func fillers(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
 
+    @Test(arguments: [
+        ("It was, like, really hard.", "It was really hard."),
+        ("Like, I don't know. You know, it's fine.", "I don't know. It's fine."),
+        ("I like this, and it looks like that.", "I like this, and it looks like that."),
+        ("Tools like Figma, like Notion.", "Tools like Figma, like Notion."),
+        ("You know the answer.", "You know the answer."),
+    ])
+    func likeByRules(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
+
+    // The first two are real mistakes by Apple's on-device model.
+    @Test(arguments: [
+        ("She was like a sister to me.", "She was a sister to me.", "She was like a sister to me."),
+        ("You know the answer already.", "The answer already.", "You know the answer already."),
+        ("I think you know what I mean.", "I think what I mean.", "I think you know what I mean."),
+        ("Um, I like it but it looks like a toy.", "I it but it looks a toy.", "I like it but it looks like a toy."),
+        ("So it's like really slow.", "So it's really slow.", "So it's really slow."),
+        ("I, like, really like the pill.", "I really like the pill.", "I really like the pill."),
+        ("We need like a better way.", "We need a better way.", "We need a better way."),
+        ("Oh, like this one is broken.", "Oh, this one is broken.", "Oh, this one is broken."),
+    ])
+    func restoresOnlyMeaningfulWords(_ original: String, _ ai: String, _ expected: String) {
+        let fixed = TextCleanup.restoreMeaningfulWords(original: original, cleaned: ai)
+        #expect(fixed == expected)
+        #expect(TextCleanup.isFaithful(original: original, cleaned: fixed))
+    }
+
     @Test func normalizes() {
         #expect(TextCleanup.normalize(" Hello\nthere. [BLANK_AUDIO] (music playing)\u{7}") == "Hello there.")
         #expect(TextCleanup.normalize("Call me (after five).") == "Call me (after five).")

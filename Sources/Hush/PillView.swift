@@ -1,33 +1,86 @@
 import AppKit
 import SwiftUI
 
-struct PillView: View {
-    let state: Controller.Pill
-    let levels: [Float]
+/// Smooths the microphone's loudness so the bars rise quickly and settle gently.
+@MainActor
+final class LevelMeter {
+    private var target: Double = 0
+    private var value: Double = 0
+    private var last = Date.distantPast
+
+    func hear(_ level: Float) { target = pow(Double(level), 1.3) }
+    func reset() { target = 0; value = 0 }
+
+    func level(at now: Date) -> Double {
+        let dt = min(0.1, max(0, now.timeIntervalSince(last)))
+        last = now
+        value += (target - value) * (1 - exp(-dt / (target > value ? 0.045 : 0.16)))
+        return value
+    }
+}
+
+/// Bars that stay in place and bounce with your voice. At rest they're a row of dots; while Hush is
+/// writing, a soft ripple runs through them.
+struct VoiceBars: View {
+    enum Mode { case listening, writing }
+    let mode: Mode
+    let meter: LevelMeter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static let width = 3.0, gap = 3.5, tallest = 18.0
+    // The middle bars move most. Each has its own rhythm, so they never march in step.
+    static let reach = [0.42, 0.68, 0.9, 1.0, 0.84, 0.62, 0.38]
+    static let speed = [9.1, 11.3, 8.2, 10.4, 12.1, 8.8, 10.9]
+    static let phase = [0.0, 2.1, 4.4, 1.2, 3.3, 5.5, 0.8]
+
     var body: some View {
-        HStack(spacing: 10) {
+        TimelineView(.animation) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
+            let level = mode == .listening ? meter.level(at: timeline.date) : 0
+            HStack(spacing: Self.gap) {
+                ForEach(Self.reach.indices, id: \.self) { i in
+                    Capsule().fill(.white).opacity(opacity(i, t))
+                        .frame(width: Self.width, height: height(i, t, level))
+                }
+            }
+            .frame(height: Self.tallest)
+        }
+    }
+
+    private func height(_ i: Int, _ t: Double, _ level: Double) -> Double {
+        switch mode {
+        case .listening:
+            let bounce = reduceMotion ? 0.8 : 0.62 + 0.38 * sin(t * Self.speed[i] + Self.phase[i])
+            return Self.width + (Self.tallest - Self.width) * level * Self.reach[i] * bounce
+        case .writing:
+            return reduceMotion ? Self.width : Self.width + 3 * max(0, sin(t * 5 - Double(i) * 0.7))
+        }
+    }
+
+    private func opacity(_ i: Int, _ t: Double) -> Double {
+        mode == .listening ? 1 : 0.45 + 0.45 * max(0, sin(t * 5 - Double(i) * 0.7))
+    }
+}
+
+struct PillView: View {
+    let state: Controller.Pill
+    let meter: LevelMeter
+
+    var body: some View {
+        HStack(spacing: 9) {
             switch state {
             case .hidden: EmptyView()
             case .listening(let handsFree):
-                if handsFree { Circle().fill(.red).frame(width: 8, height: 8) }
-                HStack(spacing: 3) {
-                    ForEach(levels.indices, id: \.self) { i in
-                        Capsule().fill(.white).frame(width: 3, height: 4 + 18 * CGFloat(levels[i]))
-                    }
-                }
-                .animation(reduceMotion ? nil : .linear(duration: 0.08), value: levels)
-            case .working:
-                ProgressView().controlSize(.small).tint(.white)
-            case .message(let text):
-                Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                if handsFree { Circle().fill(Color(red: 1, green: 0.36, blue: 0.33)).frame(width: 6, height: 6).transition(.scale.combined(with: .opacity)) }
+                VoiceBars(mode: .listening, meter: meter)
+            case .working: VoiceBars(mode: .writing, meter: meter)
+            case .message(let text): Text(text).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white).fixedSize().transition(.opacity)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 36)
-        .background(.black.opacity(0.88), in: .capsule)
-        .overlay(Capsule().strokeBorder(.white.opacity(0.18)))
+        .padding(.horizontal, 15)
+        .frame(height: 32)
+        .background(Color(white: 0.07), in: .capsule)
+        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }
@@ -35,7 +88,7 @@ struct PillView: View {
     private var label: String {
         switch state {
         case .hidden: ""
-        case .listening: "Listening"
+        case .listening(let handsFree): handsFree ? "Listening, hands-free" : "Listening"
         case .working: "Writing"
         case .message(let text): text
         }
@@ -45,12 +98,14 @@ struct PillView: View {
 /// The floating pill. It never takes focus, so your cursor stays where it is.
 @MainActor
 final class PillPanel {
+    private static let size = NSSize(width: 360, height: 80)
     private let controller: Controller
     private let panel: NSPanel
+    private var hiding: Task<Void, Never>?
 
     init(controller: Controller) {
         self.controller = controller
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 44), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .statusBar
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -64,9 +119,16 @@ final class PillPanel {
 
     private struct Content: View {
         let controller: Controller
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         var body: some View {
-            ZStack { if controller.pill != .hidden { PillView(state: controller.pill, levels: controller.levels) } }
-                .frame(width: 360, height: 44)
+            ZStack {
+                if controller.pill != .hidden {
+                    PillView(state: controller.pill, meter: controller.meter)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity).combined(with: .offset(y: 10)))
+                }
+            }
+            .frame(width: PillPanel.size.width, height: PillPanel.size.height)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28, bounce: 0.22), value: controller.pill)
         }
     }
 
@@ -74,9 +136,14 @@ final class PillPanel {
         let visible = withObservationTracking { controller.pill != .hidden } onChange: { [weak self] in
             DispatchQueue.main.async { self?.observe() }
         }
-        guard visible else { panel.orderOut(nil); return }
+        hiding?.cancel()
+        guard visible else {
+            // Let the closing animation finish first.
+            hiding = Task { try? await Task.sleep(for: .milliseconds(350)); if !Task.isCancelled { panel.orderOut(nil) } }
+            return
+        }
         if !panel.isVisible, let screen = NSScreen.main {
-            panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - 180, y: screen.visibleFrame.minY + 20))
+            panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - Self.size.width / 2, y: screen.visibleFrame.minY))
         }
         panel.orderFrontRegardless()
     }

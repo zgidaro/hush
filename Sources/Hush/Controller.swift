@@ -9,7 +9,6 @@ final class Controller {
     enum Pill: Equatable { case hidden, listening(handsFree: Bool), working, message(String) }
 
     private(set) var pill = Pill.hidden
-    private(set) var levels = [Float](repeating: 0, count: 9)
     private(set) var triggerIsDown = false
     private(set) var triggerWasSeen = false
     private(set) var lastText: String?
@@ -18,6 +17,7 @@ final class Controller {
 
     let settings = Settings()
     let history = HistoryStore()
+    let meter = LevelMeter()
 
     @ObservationIgnored var needsSetup: (() -> Void)?
     @ObservationIgnored private let engine = makeSpeechEngine()
@@ -40,7 +40,7 @@ final class Controller {
         history.load()
         escape = EscapeKey { [weak self] in self?.cancel(); self?.trigger.reset() }
         recorder.onLevel = { [weak self] level in
-            DispatchQueue.main.async { guard let self else { return }; self.levels = self.levels.dropFirst() + [level] }
+            DispatchQueue.main.async { self?.meter.hear(level) }
         }
         trigger.key = settings.trigger
         trigger.onKeyChange = { [weak self] down in self?.triggerIsDown = down; if down { self?.triggerWasSeen = true } }
@@ -75,7 +75,7 @@ final class Controller {
 
         unload?.cancel()
         hideMessage?.cancel()
-        levels = levels.map { _ in 0 }
+        meter.reset()
         pill = .listening(handsFree: handsFree)
         escape?.isActive = true
         opening = Task { try await recorder.start() }

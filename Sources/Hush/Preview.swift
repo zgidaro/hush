@@ -20,13 +20,15 @@ enum Preview {
             navigation.tab = tab
             await save(MainView(navigation: navigation, controller: controller), NSSize(width: 560, height: tab == .settings ? 800 : 560), "\(folder)/\(name).png")
         }
-        let levels: [Float] = [0.1, 0.35, 0.6, 0.9, 1, 0.7, 0.45, 0.6, 0.2]
-        let pills = VStack(spacing: 12) {
-            ForEach([Controller.Pill.listening(handsFree: false), .listening(handsFree: true), .working, .message("Copied. Press ⌘V to paste")].indices, id: \.self) { i in
-                PillView(state: [.listening(handsFree: false), .listening(handsFree: true), .working, .message("Copied. Press ⌘V to paste")][i], levels: levels)
-            }
+        // Each column is one state, caught at several moments while someone talks.
+        let states: [Controller.Pill] = [.listening(handsFree: false), .listening(handsFree: true), .working, .message("Copied. Press ⌘V to paste")]
+        let meter = LevelMeter()
+        for (frame, level) in [Float(0), 0.35, 0.9, 1, 0.6].enumerated() {
+            meter.hear(level)
+            for _ in 0..<10 { _ = meter.level(at: .now); try? await Task.sleep(for: .milliseconds(30)) }
+            let row = HStack(spacing: 24) { ForEach(states.indices, id: \.self) { PillView(state: states[$0], meter: meter) } }
+            await save(row.frame(width: 620, height: 80).background(Color(white: 0.86)), NSSize(width: 620, height: 80), "\(folder)/pill\(frame).png")
         }
-        await save(pills.frame(width: 360, height: 220).background(.gray), NSSize(width: 360, height: 220), "\(folder)/pill.png")
         exit(0)
     }
 

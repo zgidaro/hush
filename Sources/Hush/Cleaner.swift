@@ -10,6 +10,7 @@ final class Cleaner {
     private static let instructions = """
     You clean up dictated text.
     - Remove filler words (um, uh) and false starts.
+    - Remove "like", "you know", "I mean", "basically" and "sort of" only when they are filler: when the sentence means the same without them. Keep "like" when it means enjoy, want, similar to, such as, or in this way.
     - When the speaker corrects themselves ("no wait", "I mean", "scratch that"), keep the corrected version and drop the words it replaces.
     - Fix punctuation and capitalization.
     - Otherwise keep the speaker's exact words, in the same order. Never summarize, rephrase or add words.
@@ -20,6 +21,12 @@ final class Cleaner {
 
     Input: The report is finished, no wait, nearly finished, and Sam has the numbers.
     Output: The report is nearly finished, and Sam has the numbers.
+
+    Input: So it's like really slow and I, like, can't fix it.
+    Output: So it's really slow and I can't fix it.
+
+    Input: I like how it looks like a notebook, do it like that.
+    Output: I like how it looks like a notebook. Do it like that.
 
     Input: Um. What time is it in Tokyo.
     Output: What time is it in Tokyo?
@@ -48,7 +55,7 @@ final class Cleaner {
             if Date.now < deadline {
                 let session = warm ?? LanguageModelSession(model: Self.model, instructions: Self.instructions)
                 warm = nil
-                result = await Self.ask(session, part, until: deadline)
+                result = await Self.ask(session, part, until: deadline).map { TextCleanup.restoreMeaningfulWords(original: part, cleaned: $0) }
             }
             if let result, TextCleanup.isFaithful(original: part, cleaned: result) { out.append(result) }
             else { out.append(TextCleanup.removeFillers(part)) }
