@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         func add(_ title: String, _ action: Selector, key: String = "", enabled: Bool = true) {
             let item = NSMenuItem(title: title, action: enabled ? action : nil, keyEquivalent: key)
             item.target = self
+            // macOS adds a gear to "Settings…" by itself. No other item here has an icon.
+            if #available(macOS 27, *) { item.preferredImageVisibility = .hidden }
             menu.addItem(item)
         }
         add(controller.isRecording ? "Stop Dictation" : "Start Dictation", #selector(toggle))
@@ -62,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         navigation.tab = tab
         if window == nil {
             let w = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 560),
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 720),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             w.title = "Hush"
             w.isReleasedWhenClosed = false

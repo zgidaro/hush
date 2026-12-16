@@ -18,15 +18,29 @@ final class Settings {
     var muteAudio = defaults.object(forKey: "muteAudio") as? Bool ?? true {
         didSet { defaults.set(muteAudio, forKey: "muteAudio") }
     }
-    var customWords = defaults.string(forKey: "customWords") ?? "" {
-        didSet { defaults.set(customWords, forKey: "customWords") }
+    /// Saved as one text, separated by commas.
+    private(set) var customWords = Settings.words(in: defaults.string(forKey: "customWords") ?? "") {
+        didSet { defaults.set(customWords.joined(separator: ", "), forKey: "customWords") }
     }
-    /// `customWords` as a list.
-    var vocabulary: [String] {
-        customWords.split { $0 == "," || $0.isNewline }
+
+    /// `text` can hold several words, separated by commas or line breaks. Adding a word again changes its capitals.
+    func addCustomWords(_ text: String) {
+        let new = Self.words(in: text)
+        customWords = customWords.filter { old in !new.contains { Self.isSame($0, old) } } + new
+    }
+
+    func removeCustomWord(_ word: String) { customWords.removeAll { $0 == word } }
+
+    private static func words(in text: String) -> [String] {
+        text.split { $0 == "," || $0.isNewline }
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
+            .reduce(into: []) { words, word in
+                if !words.contains(where: { isSame($0, word) }) { words.append(word) }
+            }
     }
+
+    private static func isSame(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
 
     var launchAtLogin = SMAppService.mainApp.status == .enabled {
         didSet {

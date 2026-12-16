@@ -168,7 +168,7 @@ final class Controller {
         do {
             let original = TextCleanup.normalize(try await engine.transcribe(samples))
             guard original.contains(where: { $0.isLetter || $0.isNumber }) else { return nothingHeard }
-            let spelled = SpellCheck.applyCustomWords(settings.vocabulary, to: original)
+            let spelled = SpellCheck.applyCustomWords(settings.customWords, to: original)
             let automaticLayout = settings.automaticLayout && Typist.lineBreaksAreSafe
             let text = await cleaner.clean(spelled, useAI: settings.aiCleanup, automaticLayout: automaticLayout)
             guard !text.isEmpty else { return nothingHeard }

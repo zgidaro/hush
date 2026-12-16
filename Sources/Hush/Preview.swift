@@ -21,6 +21,7 @@ enum Preview {
                 date: .now.addingTimeInterval(-3600), text: "Sounds good, see you then.",
                 original: "Sounds good, see you then.", seconds: 2),
         ])
+        controller.settings.addCustomWords("Priya, Kubernetes, PostgreSQL, Nguyen, Figma")
         for (name, tab) in [("history", MainTab.history), ("settings", .settings), ("setup", .setup)] {
             let navigation = Navigation()
             navigation.tab = tab
