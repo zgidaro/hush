@@ -113,31 +113,25 @@ struct PillView: View {
 }
 
 /// The floating pill. It never takes focus, so your cursor stays where it is.
+///
+/// Each time the pill appears, it gets a new window. macOS can stop showing an older one in a full-screen Space while
+/// still counting it as visible. That seems to start when another full-screen Space is added.
 @MainActor
 final class PillPanel {
     private static let size = NSSize(width: 360, height: 80)
     private let controller: Controller
-    private let panel: NSPanel
+    private var panel: NSPanel?
     private var hiding: Task<Void, Never>?
 
     init(controller: Controller) {
         self.controller = controller
-        panel = NSPanel(
-            contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered, defer: true)
-        panel.level = .statusBar
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: Content(controller: controller))
         observe()
     }
 
     private struct Content: View {
         let controller: Controller
+        /// Starts hidden, so the pill also pops in when its window is new.
+        @State private var pill = Controller.Pill.hidden
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         private var pop: AnyTransition {
@@ -146,14 +140,14 @@ final class PillPanel {
 
         var body: some View {
             ZStack {
-                if controller.pill != .hidden {
-                    PillView(state: controller.pill, meter: controller.meter)
+                if pill != .hidden {
+                    PillView(state: pill, meter: controller.meter)
                         .transition(reduceMotion ? .opacity : pop)
                 }
             }
             .frame(width: PillPanel.size.width, height: PillPanel.size.height)
-            .animation(
-                reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28, bounce: 0.22), value: controller.pill)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28, bounce: 0.22), value: pill)
+            .onChange(of: controller.pill, initial: true) { pill = controller.pill }
         }
     }
 
@@ -168,14 +162,33 @@ final class PillPanel {
             // Let the closing animation finish first.
             hiding = Task {
                 try? await Task.sleep(for: .milliseconds(350))
-                if !Task.isCancelled { panel.orderOut(nil) }
+                guard !Task.isCancelled else { return }
+                panel?.close()
+                panel = nil
             }
             return
         }
-        if !panel.isVisible, let screen = NSScreen.main {
-            let visible = screen.visibleFrame
+        let panel = panel ?? makePanel()
+        self.panel = panel
+        panel.orderFrontRegardless()
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(
+            contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true)
+        panel.isReleasedWhenClosed = false
+        panel.level = .statusBar
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.contentView = NSHostingView(rootView: Content(controller: controller))
+        if let visible = NSScreen.main?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.minY))
         }
-        panel.orderFrontRegardless()
+        return panel
     }
 }
