@@ -20,10 +20,6 @@ final class HistoryStore {
         } catch { self.error = "History is off: \(error.localizedDescription)" }
     }
 
-    #if DEBUG
-    func preview(_ items: [Dictation]) { self.items = items }
-    #endif
-
     func add(_ item: Dictation) { perform { try $0.add(item) } }
     func remove(_ id: UUID) { perform { try $0.remove(id) } }
     func clear() { perform { try $0.clear() } }

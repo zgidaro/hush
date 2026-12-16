@@ -67,53 +67,66 @@ import Testing
     func fillers(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
 
     @Test(arguments: [
+        ("There's no like extra things.", "There's no extra things."),
+        ("Like this should be like really small.", "This should be really small."),
+        (
+            "It was like three in the morning and I was like so tired.",
+            "It was three in the morning and I was so tired."
+        ),
         ("It was, like, really hard.", "It was really hard."),
+        ("I, like, really like the pill.", "I really like the pill."),
+        ("We need like a better way to like move it.", "We need a better way to move it."),
+        ("And then like we can like ship it on Friday.", "And then we can ship it on Friday."),
+        ("The app is like too big.", "The app is too big."),
+        (
+            "Make it like a bit smaller, like the one on the website.",
+            "Make it a bit smaller, like the one on the website."
+        ),
+        ("Something like Figma or like Sketch.", "Something like Figma or Sketch."),
+        ("Oh, like this one is broken, but like the app is fine.", "Oh, this one is broken, but the app is fine."),
+        ("I have like two meetings and wait for like an hour.", "I have two meetings and wait for an hour."),
+        ("It like crashed, so like what now?", "It crashed, so what now?"),
+        ("I find like for emails it doesn't work.", "I find for emails it doesn't work."),
         ("Like, I don't know. You know, it's fine.", "I don't know. It's fine."),
-        ("I like this, and it looks like that.", "I like this, and it looks like that."),
-        ("Tools like Figma, like Notion.", "Tools like Figma, like Notion."),
-        ("You know the answer.", "You know the answer."),
+        ("The price was, you know, kind of high.", "The price was kind of high."),
+        ("More modern, you know.", "More modern."),
     ])
-    func likeByRules(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
+    func like(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
 
-    // The first two are real mistakes by Apple's on-device model.
     @Test(arguments: [
-        ("She was like a sister to me.", "She was a sister to me.", "She was like a sister to me."),
-        ("You know the answer already.", "The answer already.", "You know the answer already."),
-        ("I think you know what I mean.", "I think what I mean.", "I think you know what I mean."),
-        ("Um, I like it but it looks like a toy.", "I it but it looks a toy.", "I like it but it looks like a toy."),
-        ("So it's like really slow.", "So it's really slow.", "So it's really slow."),
-        ("I, like, really like the pill.", "I really like the pill.", "I really like the pill."),
-        ("We need like a better way.", "We need a better way.", "We need a better way."),
-        ("Oh, like this one is broken.", "Oh, this one is broken.", "Oh, this one is broken."),
-        // Also real: the filler was right to go, but the model cut other words with it.
+        "Like granola, we should have an option to mute.", "Like I said, we ship on Friday.",
+        "Like the old one did, it opens on its own.", "Do it again, like we did on Friday.",
+        "I like this, and it looks like that.", "I'd like a little more space.", "Do you like the new design?",
+        "Would you like me to send it?", "If you like, we can go over it tomorrow.", "Pick any color you like.",
+        "People like the app.", "Kids like really sweet things.", "I don't like a lot of these.",
+        "She was like a mother to me.", "He's like the best designer.", "It's like new.", "It's more like five.",
+        "I was like, what are you doing?", "What's it like to work there?", "It's not like we need it today.",
+        "Tools like Figma, like Notion.", "Make it look like the other one.", "I feel like a fraud.",
+        "Add a like button to the page.", "You should like the page.", "It's catching the word \"like\".",
+        "You know the answer.", "Do you know the way?", "I think you know what I mean.", "As you know, we ship today.",
+    ])
+    func likeWithMeaning(_ text: String) { #expect(TextCleanup.removeFillers(text) == text) }
+
+    @Test(arguments: [
+        ("So the the thing is I think I think it works.", "So the thing is I think it works."),
+        ("Can you make the, can you make the header smaller?", "Can you make the header smaller?"),
         (
-            "Because like it breaks, and then I like the idea of a dark mode but that can wait.",
-            "Because it breaks, and then I like the idea of a dark mode.",
-            "Because it breaks, and then I like the idea of a dark mode but that can wait."
+            "I feel like the settings page, it needs, I think the settings page needs to be simpler.",
+            "I feel like the settings page needs to be simpler."
         ),
+        // Said twice on purpose.
+        ("No no, it's very very slow.", "No no, it's very very slow."),
+        ("I hate it, I hate it.", "I hate it, I hate it."),
+        ("I like the red one, I like the blue one.", "I like the red one, I like the blue one."),
+        ("If it fits you, you should keep it.", "If it fits you, you should keep it."),
+        ("I said that that was fine.", "I said that that was fine."),
+        ("Call five five five one two one two.", "Call five five five one two one two."),
         (
-            "It could be a little bit cleaner, like more modern, you know.", "It could be cleaner, more modern.",
-            "It could be a little bit cleaner, more modern."
-        ),
-        (
-            "It went well, like they loved it, but like the price was, you know, kind of a problem.",
-            "It went well. They loved it. But the price was a problem.",
-            "It went well. They loved it. But the price was kind of a problem."
-        ),
-        (
-            "So the the thing is I think I think it works.", "The thing is I think it works.",
-            "The thing is I think it works."
-        ),
-        ("Do you know the way?", "Do the way?", "Do you know the way?"),
-        ("Ship it today, not tomorrow.", "Ship it today.", "Ship it today, not tomorrow."),
-        (
-            "Meet at five, no wait, six, and please bring the signed contract with you.",
-            "Meet at six, and bring the contract.", "Meet at six, and please bring the signed contract with you."
+            "That to get rid of the mayor they needed votes, that to get rid of the votes they needed him.",
+            "That to get rid of the mayor they needed votes, that to get rid of the votes they needed him."
         ),
     ])
-    func restoresDroppedWords(_ original: String, _ ai: String, _ expected: String) {
-        #expect(TextCleanup.vetted(original: original, ai: ai) == expected)
-    }
+    func repeats(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
 
     @Test(arguments: [
         ("I don't think so. I don't know. I feel like it's fine.", "I don't think so. I feel like it's fine."),
@@ -131,6 +144,7 @@ import Testing
             "The site is live, and we should use the, I don't know, let's use the blue one.",
             "The site is live, and let's use the blue one."
         ),
+        ("I think we should, I don't know, I guess we can wait.", "I guess we can wait."),
         ("It's odd but I don't know, I guess it's fine.", "It's odd but I guess it's fine."),
         ("It could be blue or, I don't know, maybe green.", "It could be blue or maybe green."),
         ("I don't know I think it should be I don't know, I think it should open.", "I think it should open."),
@@ -141,40 +155,34 @@ import Testing
         ("If I don't know, I'll ask.", "If I don't know, I'll ask."),
         ("He asked me and I said I don't know.", "He asked me and I said I don't know."),
     ])
-    func hedges(_ input: String, _ expected: String) { #expect(TextCleanup.removeHedges(input) == expected) }
+    func hedges(_ input: String, _ expected: String) { #expect(TextCleanup.removeFillers(input) == expected) }
 
-    // All real answers from Apple's on-device model.
+    // The AI may only touch the correction. Everything else it dropped comes back.
     @Test(arguments: [
         (
-            "I feel like it should be I don't know, I think it should understand the app.",
-            "I feel like it should understand the app.", "I feel like it should understand the app."
+            "Meet at five, no wait, six, and please bring the signed contract with you.",
+            "Meet at six, and bring the contract.", "Meet at six, and please bring the signed contract with you."
         ),
         (
-            "We should use the, I don't know, let's use the blue one.", "We should use the blue one.",
-            "We should use the blue one."
+            "Send it on Tuesday. No wait, Wednesday, and ask them.", "Send it on Wednesday, and ask them.",
+            "Send it on Wednesday, and ask them."
         ),
+        ("Send it to Sam. Actually no, send it to Priya.", "Send it to Priya.", "Send it to Priya."),
         (
-            "I think we should, I don't know, I guess we can wait until Friday.", "I guess we can wait until Friday.",
-            "I guess we can wait until Friday."
+            "The meeting is at ten. Scratch that, it's at eleven. Bring it.", "The meeting is at eleven. Bring it.",
+            "The meeting is at eleven. Bring it."
         ),
+        ("I want the red one or rather the blue one.", "I want the blue one.", "I want the blue one."),
+        ("It's done, no wait, almost done.", "It's almost done.", "It's almost done."),
+        ("Ship it today, not tomorrow.", "Ship it today.", "Ship it today, not tomorrow."),
+        ("I don't think so.", "I think so.", "I don't think so."),
+        ("Do not ship it on Friday.", "Do ship it on Friday.", "Do not ship it on Friday."),
         (
-            "I feel like the settings page, it needs, I think the settings page needs to be simpler.",
-            "I feel like the settings page needs to be simpler.", "I feel like the settings page needs to be simpler."
-        ),
-        (
-            "I like the red one, I like the blue one.", "I like the blue one.",
-            "I like the red one, I like the blue one."
-        ),
-        (
-            "Can you make the, can you make the header smaller?", "Can you make the header smaller?",
-            "Can you make the header smaller?"
-        ),
-        (
-            "Is the server down? I don't know. The logs are empty.", "Is the server down? The logs are empty.",
-            "Is the server down? I don't know. The logs are empty."
+            "Please send the report to Sam and the invoice to Dana.", "Please send the report to Sam.",
+            "Please send the report to Sam and the invoice to Dana."
         ),
     ])
-    func restarts(_ original: String, _ ai: String, _ expected: String) {
+    func corrections(_ original: String, _ ai: String, _ expected: String) {
         #expect(TextCleanup.vetted(original: original, ai: ai) == expected)
     }
 
@@ -183,45 +191,24 @@ import Testing
         #expect(TextCleanup.normalize("Call me (after five).") == "Call me (after five).")
     }
 
-    @Test func rejectsReversedMeaning() {
+    @Test func rejectsReversedMeaningAndAnswers() {
         // Real output from Apple's on-device model.
         #expect(
             TextCleanup.vetted(
-                original:
-                    "Um, also tell Priya the Postgres migration is done, no wait, almost done, and I'll send the invoice on Friday.",
-                ai: "Also tell Priya the Postgres migration is done. I'll send the invoice on Friday.") == nil)
+                original: "Tell Priya the migration is done, no wait, almost done, and I'll send the invoice.",
+                ai: "Tell Priya the migration is done. I'll send the invoice.") == nil)
+        #expect(
+            TextCleanup.vetted(original: "What is the capital of France?", ai: "The capital of France is Paris.") == nil
+        )
     }
-    @Test func acceptsCorrections() {
-        #expect(
-            TextCleanup.vetted(
-                original: "Send it on Tuesday. No wait, Wednesday, and um ask them.",
-                ai: "Send it on Wednesday, and ask them.") == "Send it on Wednesday, and ask them.")
-        #expect(
-            TextCleanup.vetted(
-                original: "The migration is done, no wait, almost done.", ai: "The migration is almost done.")
-                == "The migration is almost done.")
-    }
-    @Test func rejectsAnswersAndKeepsNegations() {
-        #expect(
-            TextCleanup.vetted(original: "what is the capital of France", ai: "The capital of France is Paris.") == nil)
-        #expect(
-            TextCleanup.vetted(original: "Do not ship it on Friday", ai: "Do ship it on Friday")
-                == "Do not ship it on Friday")
-        #expect(TextCleanup.vetted(original: "I don't think so", ai: "I think so") == "I don't think so")
-        #expect(
-            TextCleanup.vetted(
-                original: "Please send the report to Sam and the invoice to Dana", ai: "Please send the report to Sam")
-                == "Please send the report to Sam and the invoice to Dana")
-    }
-    @Test func skipsAIForCleanText() {
-        #expect(
-            !TextCleanup.needsAI(
-                "Please send the signed contract to Sam before the meeting on Thursday, and copy me on the email."))
-        #expect(TextCleanup.needsAI("I think I think it works."))
-        #expect(TextCleanup.needsAI("It's like really slow."))
-        #expect(!TextCleanup.needsAI("Yeah, sounds good."))
-        #expect(TextCleanup.needsAI("Um, sounds good."))
-        #expect(TextCleanup.needsAI("At five, no wait, six."))
+
+    @Test func asksTheAIOnlyAboutCorrections() {
+        for text in ["At five, no wait, six.", "Blue, I mean, green.", "It's red. Scratch that, it's blue."] {
+            #expect(TextCleanup.hasCorrection(text))
+        }
+        for text in ["It's like really slow.", "I know what I mean.", "Make that button bigger.", "No wait."] {
+            #expect(!TextCleanup.hasCorrection(text))
+        }
     }
 }
 
@@ -421,8 +408,5 @@ import Testing
                 == "It went well. They liked it.\n\nAs for hiring, we need two. Start soon.")
         #expect(Layout.simpleParagraphs("A b. C d. E f. G h. I j.") == "A b. C d. E f.\n\nG h. I j.")
         #expect(Layout.simpleParagraphs("A b. C d. E f. G h.") == "A b. C d. E f. G h.")
-    }
-    @Test func skipsAIWhenLikeHasMeaning() {
-        #expect(!TextCleanup.needsAI("There are two things we'd like to change."))
     }
 }

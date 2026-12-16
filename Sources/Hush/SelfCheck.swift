@@ -15,9 +15,9 @@ enum SelfCheck {
         setvbuf(stdout, nil, _IONBF, 0)
         checkAccess()
         if let text = ProcessInfo.processInfo.environment["HUSH_TEXT"] {
-            let cleaner = Cleaner()
+            let transcriber = Transcriber()
             for line in text.split(separator: "\n") {
-                print(await cleaner.clean(String(line), useAI: true, automaticLayout: true))
+                print(await transcriber.finish(String(line), customWords: [], useAI: true, automaticLayout: true))
             }
         } else if isatty(STDIN_FILENO) == 0 {
             let input = FileHandle.standardInput.readDataToEndOfFile()
@@ -49,18 +49,16 @@ enum SelfCheck {
 
     private static func transcribe(_ samples: [Float]) async {
         let words = ProcessInfo.processInfo.environment["HUSH_WORDS"]?.split(separator: ",").map(String.init) ?? []
-        let engine = ParakeetEngine(), cleaner = Cleaner()
+        let transcriber = Transcriber()
         do {
             // The app loads both models while you talk, so loading isn't part of the times below.
-            cleaner.prepare()
-            try await engine.prepare()
+            try await transcriber.prepare(useAI: true)
             try await Task.sleep(for: .seconds(1))
 
             let start = Date.now
-            let heard = TextCleanup.normalize(try await engine.transcribe(samples))
+            let heard = try await transcriber.hear(samples)
             let heardAt = Date.now
-            let spelled = SpellCheck.applyCustomWords(words, to: heard)
-            let text = await cleaner.clean(spelled, useAI: true, automaticLayout: true)
+            let text = await transcriber.finish(heard, customWords: words, useAI: true, automaticLayout: true)
             let cleanedAt = Date.now
 
             let seconds = Double(samples.count) / Recorder.sampleRate
@@ -70,7 +68,7 @@ enum SelfCheck {
         } catch {
             report("Speech", false, error.localizedDescription)
         }
-        await engine.unload()
+        await transcriber.unload()
     }
 
     private static func entitlements() -> Set<String> {

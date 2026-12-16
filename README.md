@@ -49,12 +49,31 @@ Check it yourself at any time:
 
 ## How it works
 
-1. `Trigger.swift` and `TriggerGesture.swift` turn Fn into start, finish or cancel.
+Hush is a small Swift app with no dependencies besides the speech model and the code that runs it. `Sources/Hush` is the app. `Sources/HushCore` is the text logic: no UI, microphone or model, so it can be tested on its own.
+
+1. `Trigger.swift` turns Fn into start, finish or cancel.
 2. `Recorder.swift` records into memory.
-3. `SpeechEngine.swift` turns audio into text with Parakeet. To try another model, conform to `SpeechEngine` and create it in `Controller` and `SelfCheck`. `AudioSplitter` cuts long recordings at pauses, and `Vocabulary` fixes the spelling of your custom words.
-4. `Cleaner.swift` asks Apple's on-device model to tidy the text, but only when there's filler, a stutter or a spoken correction. Its answer is a suggestion: `TextCleanup.vetted` accepts filler it removed, puts every other word back, and rejects answers that add words or lose a correction.
-5. `Layout.swift` adds line breaks: greetings, sign-offs, lists and paragraphs. The AI only suggests where paragraphs start; the words are always yours.
-6. `Typist.swift` types it, with ⇧Return for line breaks so a chat message is never sent halfway. `HistoryStore.swift` saves it, along with exactly what was heard.
+3. `Transcriber.swift` turns the recording into finished text:
+   - `SpeechEngine.swift` hears the words, with Parakeet.
+   - `Vocabulary.swift` fixes the spelling of your custom words.
+   - `Cleaner.swift` cleans up.
+   - `Layout.swift` adds line breaks.
+4. `Typist.swift` types it, with ⇧Return for line breaks so a chat message is never sent halfway.
+5. `HistoryStore.swift` saves it, along with exactly what was heard.
+
+`Controller.swift` runs these steps in order.
+
+### Cleaning up
+
+Rules remove "um", filler "like" and "you know", stutters and "I don't know" when it's only thinking out loud (`Fillers.swift` and `Like.swift`). When a rule isn't sure, the word stays.
+
+Apple's on-device model is only asked about two things: what a spoken correction replaces ("at five, no wait, six"), and where the paragraphs go in a long email. It can't add words, and it can only remove words next to a correction (`Corrections.swift`).
+
+## Make it your own
+
+- **Another speech model:** conform to `SpeechEngine` and create it in `Transcriber`.
+- **Other filler words:** edit the lists in `Fillers.swift` and `Like.swift`, add your sentence to the tests, and run `make test`.
+- **Try it on a recording:** `build/Hush.app/Contents/MacOS/Hush --check < audio.pcm` takes 16 kHz mono 16-bit audio.
 
 ## Why Parakeet
 
@@ -65,18 +84,9 @@ Check it yourself at any time:
 | Parakeet Ultra, q8 (used) | 3.1% | 0.11 s |
 | Parakeet TDT 0.6B v3, q8 | 3.1% | 0.11 s |
 | Whisper large-v3-turbo, q5 | 3.6% | 0.93 s |
-| Whisper with a shortened audio window | 4.5% | 0.38 s |
 | Apple SpeechTranscriber | 4.5% | 0.23 s |
 
-Parakeet Ultra is Moondream's further-trained version of Parakeet TDT 0.6B v3. The two tie on these clean clips, but Ultra does better with people talking in the background: 13.8% instead of 14.3% wrong at 5 dB, and 35.6% instead of 38.7% when the noise is as loud as the speaker.
-
-Bigger Whisper turbo files and beam search made no real difference, so Whisper was removed.
-
-## Develop
-
-- `make test` runs the logic tests.
-- `swift run Hush --render <folder>` saves a picture of every screen.
-- `build/Hush.app/Contents/MacOS/Hush --check < audio.pcm` transcribes 16 kHz mono 16-bit audio.
+Parakeet Ultra is Moondream's further-trained version of Parakeet TDT 0.6B v3. They tie on these clean clips, but Ultra does better with people talking in the background: 13.8% instead of 14.3% wrong at 5 dB, and 35.6% instead of 38.7% when the noise is as loud as the speaker.
 
 ## License
 

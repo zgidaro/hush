@@ -178,3 +178,35 @@ extension Layout {
         return (intro.isEmpty ? "" : intro + ":", items, rest)
     }
 }
+
+/// A regular expression match. Groups that took no part in it are nil.
+private struct Match {
+    private let text: NSString
+    private let result: NSTextCheckingResult
+
+    init?(_ expression: NSRegularExpression, in text: String) {
+        guard let match = Match.all(expression, in: text).first else { return nil }
+        self = match
+    }
+
+    private init(text: NSString, result: NSTextCheckingResult) {
+        self.text = text
+        self.result = result
+    }
+
+    static func all(_ expression: NSRegularExpression, in text: String) -> [Match] {
+        let string = text as NSString
+        return expression.matches(in: text, range: NSRange(location: 0, length: string.length))
+            .map { Match(text: string, result: $0) }
+    }
+
+    var range: NSRange { result.range }
+    var whole: String { text.substring(with: range) }
+    var before: String { text.substring(to: range.location) }
+    var after: String { text.substring(from: range.upperBound) }
+
+    subscript(group: Int) -> String? {
+        let range = result.range(at: group)
+        return range.location == NSNotFound ? nil : text.substring(with: range)
+    }
+}

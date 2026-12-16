@@ -19,8 +19,7 @@ final class Controller {
     let meter = LevelMeter()
 
     @ObservationIgnored var needsSetup: (() -> Void)?
-    @ObservationIgnored private let engine: SpeechEngine = ParakeetEngine()
-    @ObservationIgnored private let cleaner = Cleaner()
+    @ObservationIgnored private let transcriber = Transcriber()
     @ObservationIgnored private let recorder = Recorder()
     @ObservationIgnored private let trigger = TriggerMonitor()
     @ObservationIgnored private var escape: EscapeKey?
@@ -106,9 +105,7 @@ final class Controller {
                 show(error.localizedDescription)
             }
         }
-        // Load both models while you talk, so they're ready when you stop.
-        Task { try? await engine.prepare() }
-        if settings.aiCleanup { cleaner.prepare() }
+        Task { try? await transcriber.prepare(useAI: settings.aiCleanup) }
 
         timeLimit = Task { [weak self] in
             try? await Task.sleep(for: Self.longestDictation)
@@ -166,11 +163,11 @@ final class Controller {
         let seconds = Double(samples.count) / Recorder.sampleRate
         guard seconds > 0.3, Recorder.peakLoudness(samples) > 0.002 else { return nothingHeard }
         do {
-            let original = TextCleanup.normalize(try await engine.transcribe(samples))
+            let original = try await transcriber.hear(samples)
             guard original.contains(where: { $0.isLetter || $0.isNumber }) else { return nothingHeard }
-            let spelled = SpellCheck.applyCustomWords(settings.customWords, to: original)
-            let automaticLayout = settings.automaticLayout && Typist.lineBreaksAreSafe
-            let text = await cleaner.clean(spelled, useAI: settings.aiCleanup, automaticLayout: automaticLayout)
+            let text = await transcriber.finish(
+                original, customWords: settings.customWords, useAI: settings.aiCleanup,
+                automaticLayout: settings.automaticLayout && Typist.lineBreaksAreSafe)
             guard !text.isEmpty else { return nothingHeard }
 
             if !Typist.isPasswordField {
@@ -202,20 +199,9 @@ final class Controller {
     /// Gives the model's memory back after five quiet minutes.
     private func scheduleUnload() {
         unload?.cancel()
-        unload = Task { [engine] in
+        unload = Task { [transcriber] in
             try? await Task.sleep(for: .seconds(300))
-            if !Task.isCancelled { await engine.unload() }
-        }
-    }
-}
-
-@MainActor
-enum SpellCheck {
-    static func applyCustomWords(_ words: [String], to text: String) -> String {
-        Vocabulary.apply(words, to: text) { word in
-            NSSpellChecker.shared.checkSpelling(
-                of: word, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
-            ).location == NSNotFound
+            if !Task.isCancelled { await transcriber.unload() }
         }
     }
 }
