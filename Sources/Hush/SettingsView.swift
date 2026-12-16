@@ -22,11 +22,11 @@ struct SettingsView: View {
             }
             Section("Text") {
                 Toggle(isOn: $settings.aiCleanup) {
-                    Text("AI cleanup")
+                    Text("Use Apple Intelligence")
                     Text(
                         Cleaner.isAvailable
-                            ? "Removes filler and applies your spoken corrections. Adds about a second."
-                            : "Needs Apple Intelligence, which isn't available. Ums and uhs are still removed.")
+                            ? "Applies corrections like “at five, no wait, six” and starts new paragraphs in long emails."
+                            : "Needs Apple Intelligence, which isn't available. Filler is still removed.")
                 }
                 .disabled(!Cleaner.isAvailable)
                 Toggle(isOn: $settings.automaticLayout) {
