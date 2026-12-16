@@ -62,10 +62,13 @@ Check it yourself at any time:
 
 | Model | Words wrong | Time per clip |
 |---|---|---|
-| Parakeet TDT 0.6B v3, q8 (used) | 3.1% | 0.11 s |
+| Parakeet Ultra, q8 (used) | 3.1% | 0.11 s |
+| Parakeet TDT 0.6B v3, q8 | 3.1% | 0.11 s |
 | Whisper large-v3-turbo, q5 | 3.6% | 0.93 s |
 | Whisper with a shortened audio window | 4.5% | 0.38 s |
 | Apple SpeechTranscriber | 4.5% | 0.23 s |
+
+Parakeet Ultra is Moondream's further-trained version of Parakeet TDT 0.6B v3. The two tie on these clean clips, but Ultra does better with people talking in the background: 13.8% instead of 14.3% wrong at 5 dB, and 35.6% instead of 38.7% when the noise is as loud as the speaker.
 
 Bigger Whisper turbo files and beam search made no real difference, so Whisper was removed.
 
@@ -77,4 +80,4 @@ Bigger Whisper turbo files and beam search made no real difference, so Whisper w
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Hush is built on [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). Their notices are in [Support/Licenses.txt](Support/Licenses.txt) and in the app.
+MIT, see [LICENSE](LICENSE). Hush is built on [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) and Moondream's [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) (CC BY 4.0), which is based on NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). Their notices are in [Support/Licenses.txt](Support/Licenses.txt) and in the app.

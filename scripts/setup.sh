@@ -22,7 +22,9 @@ fetch() { # file, url, checksum
   fi
   echo "$3  models/$1" | shasum -a 256 -c - >/dev/null || { echo "models/$1 does not match its checksum. Delete it and run again."; exit 1; }
 }
-fetch ggml-parakeet-tdt-0.6b-v3-q8_0.bin https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main 4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e
+# Moondream only publishes its own format, so this is a conversion made by someone else. Every weight in it was
+# compared with moondream/parakeet-ultra, and the checksum makes sure it stays that exact file.
+fetch ggml-parakeet-ultra-q8_0.bin https://huggingface.co/s1lvrn0/parakeet-ultra-ggml/resolve/6892c8e7e9ce9951403c9e875bcf0b14d423573b 0ec111f8124874c0ec43fe263ae84043e3ee7b2049fd37539ab55be6e1cf8b7b
 
 if [ ! -f vendor/lib/.built-$WHISPER_COMMIT ]; then
   CMAKE=$(command -v cmake || true)

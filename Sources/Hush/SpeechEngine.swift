@@ -23,7 +23,7 @@ enum SpeechError: LocalizedError {
     }
 }
 
-/// NVIDIA's Parakeet TDT 0.6B v3. It takes no word list, so `Vocabulary` fixes names afterwards.
+/// Parakeet Ultra: NVIDIA's Parakeet TDT 0.6B v3 with more training by Moondream. It takes no word list, so `Vocabulary` fixes names afterwards.
 final class ParakeetEngine: SpeechEngine, @unchecked Sendable {
     // Every use of `context` happens on this queue.
     private let queue = ModelQueue("hush.parakeet")
@@ -47,7 +47,7 @@ final class ParakeetEngine: SpeechEngine, @unchecked Sendable {
 
     private func load() throws {
         guard context == nil else { return }
-        guard let path = Bundle.main.path(forResource: "ggml-parakeet-tdt-0.6b-v3-q8_0", ofType: "bin") else {
+        guard let path = Bundle.main.path(forResource: "ggml-parakeet-ultra-q8_0", ofType: "bin") else {
             throw SpeechError.modelMissing
         }
         parakeet_log_set({ _, _, _ in }, nil)
