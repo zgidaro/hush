@@ -23,14 +23,13 @@ enum SelfCheck {
             let samples = data.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { Float($0) / 32768 } }
             if !samples.isEmpty {
                 let words = ProcessInfo.processInfo.environment["HUSH_WORDS"]?.split(separator: ",").map(String.init) ?? []
-                let model = SpeechModel(rawValue: ProcessInfo.processInfo.environment["HUSH_MODEL"] ?? "") ?? .parakeet
-                let engine = model.makeEngine(), cleaner = Cleaner()
+                let engine = ParakeetEngine(), cleaner = Cleaner()
                 do {
                     cleaner.prepare()
                     try await engine.prepare()
                     try await Task.sleep(for: .seconds(1))
                     let t0 = Date.now
-                    let heard = TextCleanup.normalize(try await engine.transcribe(samples, vocabulary: words))
+                    let heard = TextCleanup.normalize(try await engine.transcribe(samples))
                     let t1 = Date.now
                     let text = await cleaner.clean(SpellCheck.applyCustomWords(words, to: heard))
                     let t2 = Date.now

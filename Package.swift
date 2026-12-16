@@ -7,10 +7,10 @@ let package = Package(
     targets: [
         // Logic with no UI, microphone or model in it, so it can be tested on its own.
         .target(name: "HushCore", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .systemLibrary(name: "CWhisper"),
+        .systemLibrary(name: "CParakeet"),
         .executableTarget(
             name: "Hush",
-            dependencies: ["HushCore", "CWhisper"],
+            dependencies: ["HushCore", "CParakeet"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .unsafeFlags(["-Lvendor/lib"]),

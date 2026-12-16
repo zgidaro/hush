@@ -7,9 +7,6 @@ final class Settings {
     var trigger = TriggerKey(rawValue: UserDefaults.standard.string(forKey: "trigger") ?? "") ?? .fn {
         didSet { UserDefaults.standard.set(trigger.rawValue, forKey: "trigger") }
     }
-    var speechModel = SpeechModel(rawValue: UserDefaults.standard.string(forKey: "speechModel") ?? "") ?? .parakeet {
-        didSet { UserDefaults.standard.set(speechModel.rawValue, forKey: "speechModel") }
-    }
     var aiCleanup = UserDefaults.standard.object(forKey: "aiCleanup") as? Bool ?? true {
         didSet { UserDefaults.standard.set(aiCleanup, forKey: "aiCleanup") }
     }

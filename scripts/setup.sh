@@ -23,7 +23,6 @@ fetch() { # file, url, checksum
   echo "$3  models/$1" | shasum -a 256 -c - >/dev/null || { echo "models/$1 does not match its checksum. Delete it and run again."; exit 1; }
 }
 fetch ggml-parakeet-tdt-0.6b-v3-q8_0.bin https://huggingface.co/ggml-org/parakeet-GGUF/resolve/main 4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e
-fetch ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
 
 if [ ! -f vendor/lib/.built-$WHISPER_COMMIT ]; then
   CMAKE=$(command -v cmake || true)

@@ -1,6 +1,5 @@
-module CWhisper [system] {
+module CParakeet [system] {
     header "shim.h"
-    link "whisper"
     link "parakeet"
     link "ggml"
     link "ggml-base"

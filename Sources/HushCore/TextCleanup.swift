@@ -5,9 +5,9 @@ public enum TextCleanup {
     static let fillers: Set<String> = ["um", "umm", "ummm", "uh", "uhh", "uhm", "er", "erm", "ah", "ahh", "hmm", "mm", "mhm"]
     static let correctionMarkers = ["no wait", "wait no", "scratch that", "i mean", "actually no", "no sorry", "sorry i meant", "or rather", "make that", "correction"]
 
-    // MARK: Whisper output
+    // MARK: Model output
 
-    /// Whisper marks sounds as "[BLANK_AUDIO]" or "(music)". Line breaks become spaces, because typing
+    /// Speech models can mark sounds as "[BLANK_AUDIO]" or "(music)". Line breaks become spaces, because typing
     /// one could send a half-finished chat message or run a terminal command.
     public static func normalize(_ raw: String) -> String {
         var text = raw.replacingOccurrences(of: #"\[[^\]]*\]|\((?i:music|silence|applause|laughter|laughs|coughs?|sighs?|clears throat|inaudible|blank[_ ]audio)[^)]*\)|[♪♫]"#, with: " ", options: .regularExpression)

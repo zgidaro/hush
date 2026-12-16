@@ -20,7 +20,7 @@ final class Controller {
     let meter = LevelMeter()
 
     @ObservationIgnored var needsSetup: (() -> Void)?
-    @ObservationIgnored private lazy var engine = settings.speechModel.makeEngine()
+    @ObservationIgnored private let engine: SpeechEngine = ParakeetEngine()
     @ObservationIgnored private let cleaner = Cleaner()
     @ObservationIgnored private let recorder = Recorder()
     @ObservationIgnored private let trigger = TriggerMonitor()
@@ -55,12 +55,6 @@ final class Controller {
     }
 
     func triggerChanged() { trigger.key = settings.trigger; triggerWasSeen = false }
-
-    func speechModelChanged() {
-        let old = engine
-        engine = settings.speechModel.makeEngine()
-        Task { await old.unload() }
-    }
 
     func refreshPermissions() {
         micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -137,7 +131,7 @@ final class Controller {
     private func process(_ samples: [Float]) async -> String? {
         guard samples.count > 4_800, Recorder.peakLoudness(samples) > 0.002 else { return "Didn't hear anything" }
         do {
-            let original = TextCleanup.normalize(try await engine.transcribe(samples, vocabulary: settings.vocabulary))
+            let original = TextCleanup.normalize(try await engine.transcribe(samples))
             guard original.contains(where: { $0.isLetter || $0.isNumber }) else { return "Didn't hear anything" }
             let spelled = SpellCheck.applyCustomWords(settings.vocabulary, to: original)
             let text = settings.aiCleanup ? await cleaner.clean(spelled) : TextCleanup.removeFillers(spelled)

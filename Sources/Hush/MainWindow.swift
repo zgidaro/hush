@@ -106,8 +106,6 @@ struct SettingsView: View {
             Section {
                 Picker("Dictation key", selection: $settings.trigger) { ForEach(TriggerKey.allCases) { Text($0.name).tag($0) } }
                     .onChange(of: settings.trigger) { controller.triggerChanged() }
-                Picker("Speech model", selection: $settings.speechModel) { ForEach(SpeechModel.allCases) { Text($0.name).tag($0) } }
-                    .onChange(of: settings.speechModel) { controller.speechModelChanged() }
                 Toggle("Open Hush when I log in", isOn: $settings.launchAtLogin)
             }
             Section {
