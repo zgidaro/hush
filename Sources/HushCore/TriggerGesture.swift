@@ -36,25 +36,42 @@ public struct TriggerGesture {
         case .blocked:
             if !isDown { phase = .idle }
         case .pressed(let since):
-            if otherKeyPressed { phase = isDown ? .blocked : .idle }
-            else if !isDown { phase = .tapped(at: now) }
-            else if now - since >= Self.holdDelay { phase = .holding(since: since); return .start(handsFree: false) }
+            if otherKeyPressed {
+                phase = isDown ? .blocked : .idle
+            } else if !isDown {
+                phase = .tapped(at: now)
+            } else if now - since >= Self.holdDelay {
+                phase = .holding(since: since)
+                return .start(handsFree: false)
+            }
         case .holding(let since):
-            if otherKeyPressed, now - since < Self.shortcutWindow { phase = isDown ? .blocked : .idle; return .cancel }
+            if otherKeyPressed, now - since < Self.shortcutWindow {
+                phase = isDown ? .blocked : .idle
+                return .cancel
+            }
             if !isDown {
-                if now - since < Self.tapLimit { phase = .tapped(at: now); return .cancel }
-                phase = .idle
-                return .finish
+                let isTap = now - since < Self.tapLimit
+                phase = isTap ? .tapped(at: now) : .idle
+                return isTap ? .cancel : .finish
             }
         case .tapped(let at):
-            if otherKeyPressed { phase = isDown ? .blocked : .idle }
-            else if isDown, now - at <= Self.doubleTapWindow { phase = .handsFreeKeyDown; return .start(handsFree: true) }
-            else if isDown { phase = .pressed(since: now) }
-            else if now - at > Self.doubleTapWindow { phase = .idle }
+            if otherKeyPressed {
+                phase = isDown ? .blocked : .idle
+            } else if isDown, now - at <= Self.doubleTapWindow {
+                phase = .handsFreeKeyDown
+                return .start(handsFree: true)
+            } else if isDown {
+                phase = .pressed(since: now)
+            } else if now - at > Self.doubleTapWindow {
+                phase = .idle
+            }
         case .handsFreeKeyDown:
             if !isDown { phase = .handsFree }
         case .handsFree:
-            if isDown { phase = .blocked; return .finish }
+            if isDown {
+                phase = .blocked
+                return .finish
+            }
         }
         return nil
     }

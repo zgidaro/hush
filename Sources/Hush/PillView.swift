@@ -9,7 +9,10 @@ final class LevelMeter {
     private var last = Date.distantPast
 
     func hear(_ level: Float) { target = pow(Double(level), 1.3) }
-    func reset() { target = 0; value = 0 }
+    func reset() {
+        target = 0
+        value = 0
+    }
 
     func level(at now: Date) -> Double {
         let dt = min(0.1, max(0, now.timeIntervalSince(last)))
@@ -71,10 +74,20 @@ struct PillView: View {
             switch state {
             case .hidden: EmptyView()
             case .listening(let handsFree):
-                if handsFree { Circle().fill(Color(red: 1, green: 0.36, blue: 0.33)).frame(width: 6, height: 6).transition(.scale.combined(with: .opacity)) }
+                if handsFree {
+                    Circle()
+                        .fill(Color(red: 1, green: 0.36, blue: 0.33))
+                        .frame(width: 6, height: 6)
+                        .transition(.scale.combined(with: .opacity))
+                }
                 VoiceBars(mode: .listening, meter: meter)
             case .working: VoiceBars(mode: .writing, meter: meter)
-            case .message(let text): Text(text).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white).fixedSize().transition(.opacity)
+            case .message(let text):
+                Text(text)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .transition(.opacity)
             }
         }
         .padding(.horizontal, 15)
@@ -105,7 +118,9 @@ final class PillPanel {
 
     init(controller: Controller) {
         self.controller = controller
-        panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel = NSPanel(
+            contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: true)
         panel.level = .statusBar
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -120,30 +135,42 @@ final class PillPanel {
     private struct Content: View {
         let controller: Controller
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        private var pop: AnyTransition {
+            .scale(scale: 0.7).combined(with: .opacity).combined(with: .offset(y: 10))
+        }
+
         var body: some View {
             ZStack {
                 if controller.pill != .hidden {
                     PillView(state: controller.pill, meter: controller.meter)
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity).combined(with: .offset(y: 10)))
+                        .transition(reduceMotion ? .opacity : pop)
                 }
             }
             .frame(width: PillPanel.size.width, height: PillPanel.size.height)
-            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28, bounce: 0.22), value: controller.pill)
+            .animation(
+                reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.28, bounce: 0.22), value: controller.pill)
         }
     }
 
     private func observe() {
-        let visible = withObservationTracking { controller.pill != .hidden } onChange: { [weak self] in
+        let isVisible = withObservationTracking {
+            controller.pill != .hidden
+        } onChange: { [weak self] in
             DispatchQueue.main.async { self?.observe() }
         }
         hiding?.cancel()
-        guard visible else {
+        guard isVisible else {
             // Let the closing animation finish first.
-            hiding = Task { try? await Task.sleep(for: .milliseconds(350)); if !Task.isCancelled { panel.orderOut(nil) } }
+            hiding = Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { panel.orderOut(nil) }
+            }
             return
         }
         if !panel.isVisible, let screen = NSScreen.main {
-            panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - Self.size.width / 2, y: screen.visibleFrame.minY))
+            let visible = screen.visibleFrame
+            panel.setFrameOrigin(NSPoint(x: visible.midX - Self.size.width / 2, y: visible.minY))
         }
         panel.orderFrontRegardless()
     }

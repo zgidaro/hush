@@ -10,10 +10,14 @@ enum OtherAudio {
     private static let key = "mutedOutput"
 
     static func mute() {
-        guard UserDefaults.standard.string(forKey: key) == nil, let device = defaultOutput(), let id = uid(of: device),
-              isMuted(device) == false else { return }  // Already muted by you: leave it that way.
-        UserDefaults.standard.set(id, forKey: key)
-        if !setMuted(device, true) { UserDefaults.standard.removeObject(forKey: key) }
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: key) == nil, let device = defaultOutput(), let id = uid(of: device) else {
+            return
+        }
+        // Already muted by you: leave it that way.
+        guard isMuted(device) == false else { return }
+        defaults.set(id, forKey: key)
+        if !setMuted(device, true) { defaults.removeObject(forKey: key) }
     }
 
     /// Only undoes Hush's own mute. Also called at launch, in case Hush didn't get to do it last time.
@@ -26,37 +30,54 @@ enum OtherAudio {
 
     // MARK: Core Audio
 
-    private static func address(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+    private static let system = AudioObjectID(kAudioObjectSystemObject)
+    private static let defaultOutputAddress = address(kAudioHardwarePropertyDefaultOutputDevice)
+    private static let devicesAddress = address(kAudioHardwarePropertyDevices)
+    private static let uidAddress = address(kAudioDevicePropertyDeviceUID)
+    private static let muteAddress = address(kAudioDevicePropertyMute, scope: kAudioObjectPropertyScopeOutput)
+
+    private static func address(
+        _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
+    /// Reads one property into `value`. Returns whether that worked.
+    private static func read<Value>(
+        _ address: AudioObjectPropertyAddress, of object: AudioObjectID, into value: inout Value
+    ) -> Bool {
+        var address = address, size = UInt32(MemoryLayout<Value>.size)
+        return withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) == noErr
+        }
+    }
+
     private static func defaultOutput() -> AudioObjectID? {
-        var at = address(kAudioHardwarePropertyDefaultOutputDevice), id = AudioObjectID(kAudioObjectUnknown), size = UInt32(MemoryLayout<AudioObjectID>.size)
-        let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &at, 0, nil, &size, &id)
-        return status == noErr && id != kAudioObjectUnknown ? id : nil
+        var device = AudioObjectID(kAudioObjectUnknown)
+        return read(defaultOutputAddress, of: system, into: &device) && device != kAudioObjectUnknown ? device : nil
     }
 
     private static func devices() -> [AudioObjectID] {
-        var at = address(kAudioHardwarePropertyDevices), size: UInt32 = 0
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        guard AudioObjectGetPropertyDataSize(system, &at, 0, nil, &size) == noErr else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        return AudioObjectGetPropertyData(system, &at, 0, nil, &size, &ids) == noErr ? ids : []
+        var address = devicesAddress, size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        return AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr ? devices : []
     }
 
     private static func uid(of device: AudioObjectID) -> String? {
-        var at = address(kAudioDevicePropertyDeviceUID), value: Unmanaged<CFString>?, size = UInt32(MemoryLayout<CFString?>.size)
-        return AudioObjectGetPropertyData(device, &at, 0, nil, &size, &value) == noErr ? value?.takeRetainedValue() as String? : nil
+        var uid: Unmanaged<CFString>?
+        return read(uidAddress, of: device, into: &uid) ? uid?.takeRetainedValue() as String? : nil
     }
 
     /// Nil if this output has no mute, as with some HDMI displays.
     private static func isMuted(_ device: AudioObjectID) -> Bool? {
-        var at = address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput), value: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
-        return AudioObjectGetPropertyData(device, &at, 0, nil, &size, &value) == noErr ? value != 0 : nil
+        var isMuted: UInt32 = 0
+        return read(muteAddress, of: device, into: &isMuted) ? isMuted != 0 : nil
     }
 
     private static func setMuted(_ device: AudioObjectID, _ muted: Bool) -> Bool {
-        var at = address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput), value: UInt32 = muted ? 1 : 0
-        return AudioObjectSetPropertyData(device, &at, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
+        var address = muteAddress, value: UInt32 = muted ? 1 : 0
+        let size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectSetPropertyData(device, &address, 0, nil, size, &value) == noErr
     }
 }

@@ -3,7 +3,9 @@ import SwiftUI
 
 if CommandLine.arguments.contains("--check") { await SelfCheck.run() }
 #if DEBUG
-if let i = CommandLine.arguments.firstIndex(of: "--render") { await Preview.render(to: CommandLine.arguments[i + 1]) }
+if let i = CommandLine.arguments.firstIndex(of: "--render") {
+    await Preview.render(to: CommandLine.arguments[i + 1])
+}
 #endif
 
 @MainActor
@@ -28,7 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_: Notification) { OtherAudio.unmute() }
 
-    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool { open(.history); return false }
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        open(.history)
+        return false
+    }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -56,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func open(_ tab: MainTab) {
         navigation.tab = tab
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            let w = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 560),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             w.title = "Hush"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: MainView(navigation: navigation, controller: controller))

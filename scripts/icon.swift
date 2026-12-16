@@ -2,7 +2,9 @@
 import AppKit
 
 func color(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
-    NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+    NSColor(
+        srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255,
+        alpha: alpha)
 }
 
 // Everything is drawn on a 1024-point canvas with y going down. The tile follows Apple's icon grid.
@@ -26,14 +28,19 @@ func icon() {
     NSGraphicsContext.restoreGraphicsState()
     NSColor.white.setFill()
     for (i, height) in ([56, 104, 150, 176, 122, 84, 56] as [CGFloat]).enumerated() {
-        NSBezierPath(roundedRect: NSRect(x: 495 + CGFloat(i - 3) * 68, y: 512 - height / 2, width: 34, height: height), xRadius: 17, yRadius: 17).fill()
+        NSBezierPath(
+            roundedRect: NSRect(x: 495 + CGFloat(i - 3) * 68, y: 512 - height / 2, width: 34, height: height),
+            xRadius: 17, yRadius: 17
+        ).fill()
     }
 }
 
 let out = CommandLine.arguments[1]
 
 func write(_ pixels: Int, to path: String) throws {
-    let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let image = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     let context = NSGraphicsContext(bitmapImageRep: image)!.cgContext
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
     context.translateBy(x: 0, y: CGFloat(pixels))
@@ -42,7 +49,9 @@ func write(_ pixels: Int, to path: String) throws {
     try image.representation(using: .png, properties: [:])!.write(to: URL(filePath: path))
 }
 
-if out.hasSuffix(".png") { try write(512, to: out) } else {
+if out.hasSuffix(".png") {
+    try write(512, to: out)
+} else {
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     for points in [16, 32, 128, 256, 512] {
         try write(points, to: "\(out)/icon_\(points)x\(points).png")

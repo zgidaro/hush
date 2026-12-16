@@ -38,7 +38,8 @@ final class TriggerMonitor {
 
     func start() {
         // Without this, macOS slows down timers in apps that have no window open.
-        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Waiting for the dictation key")
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Waiting for the dictation key")
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now(), repeating: .milliseconds(25), leeway: .milliseconds(5))
         timer.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.poll() } }
@@ -48,9 +49,14 @@ final class TriggerMonitor {
 
     private func poll() {
         let down = key.isDown, count = Typist.keyCount
-        if down != wasDown { wasDown = down; onKeyChange?(down) }
+        if down != wasDown {
+            wasDown = down
+            onKeyChange?(down)
+        }
         if Typist.isTyping { gesture.ignoreKeys(upTo: count) }
-        if let command = gesture.update(isDown: down, keyCount: count, now: ProcessInfo.processInfo.systemUptime) { onCommand?(command) }
+        if let command = gesture.update(isDown: down, keyCount: count, now: ProcessInfo.processInfo.systemUptime) {
+            onCommand?(command)
+        }
     }
 
     func enterHandsFree() { gesture.enterHandsFree() }
@@ -66,17 +72,19 @@ final class EscapeKey {
     init(action: @escaping () -> Void) {
         Self.action = action
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetEventDispatcherTarget(), { _, _, _ in
+        let handler: EventHandlerUPP = { _, _, _ in
             MainActor.assumeIsolated { EscapeKey.action?() }
             return noErr
-        }, 1, &spec, nil, nil)
+        }
+        InstallEventHandler(GetEventDispatcherTarget(), handler, 1, &spec, nil, nil)
     }
 
     var isActive = false {
         didSet {
             guard isActive != oldValue else { return }
             if isActive {
-                RegisterEventHotKey(UInt32(kVK_Escape), 0, EventHotKeyID(signature: 0x48555348, id: 1), GetEventDispatcherTarget(), 0, &hotKey)
+                let id = EventHotKeyID(signature: 0x4855_5348, id: 1)  // "HUSH"
+                RegisterEventHotKey(UInt32(kVK_Escape), 0, id, GetEventDispatcherTarget(), 0, &hotKey)
             } else if let hotKey {
                 UnregisterEventHotKey(hotKey)
                 self.hotKey = nil

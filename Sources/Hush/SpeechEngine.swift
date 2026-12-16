@@ -47,7 +47,9 @@ final class ParakeetEngine: SpeechEngine, @unchecked Sendable {
 
     private func load() throws {
         guard context == nil else { return }
-        guard let path = Bundle.main.path(forResource: "ggml-parakeet-tdt-0.6b-v3-q8_0", ofType: "bin") else { throw SpeechError.modelMissing }
+        guard let path = Bundle.main.path(forResource: "ggml-parakeet-tdt-0.6b-v3-q8_0", ofType: "bin") else {
+            throw SpeechError.modelMissing
+        }
         parakeet_log_set({ _, _, _ in }, nil)
         context = parakeet_init_from_file_with_params(path, parakeet_context_default_params())
         if context == nil { throw SpeechError.modelFailed }
@@ -61,7 +63,9 @@ final class ParakeetEngine: SpeechEngine, @unchecked Sendable {
         p.n_threads = modelThreads
         p.no_context = true
         guard parakeet_full(context, p, audio, Int32(audio.count)) == 0 else { throw SpeechError.modelFailed }
-        return (0..<parakeet_full_n_segments(context)).compactMap { parakeet_full_get_segment_text(context, $0).map { String(cString: $0) } }.joined()
+        return (0..<parakeet_full_n_segments(context)).compactMap {
+            parakeet_full_get_segment_text(context, $0).map { String(cString: $0) }
+        }.joined()
     }
 }
 

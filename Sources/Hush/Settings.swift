@@ -2,32 +2,37 @@ import Foundation
 import Observation
 import ServiceManagement
 
+private let defaults = UserDefaults.standard
+
 @MainActor @Observable
 final class Settings {
-    var trigger = TriggerKey(rawValue: UserDefaults.standard.string(forKey: "trigger") ?? "") ?? .fn {
-        didSet { UserDefaults.standard.set(trigger.rawValue, forKey: "trigger") }
+    var trigger = TriggerKey(rawValue: defaults.string(forKey: "trigger") ?? "") ?? .fn {
+        didSet { defaults.set(trigger.rawValue, forKey: "trigger") }
     }
-    var aiCleanup = UserDefaults.standard.object(forKey: "aiCleanup") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(aiCleanup, forKey: "aiCleanup") }
+    var aiCleanup = defaults.object(forKey: "aiCleanup") as? Bool ?? true {
+        didSet { defaults.set(aiCleanup, forKey: "aiCleanup") }
     }
-    var automaticLayout = UserDefaults.standard.object(forKey: "automaticLayout") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(automaticLayout, forKey: "automaticLayout") }
+    var automaticLayout = defaults.object(forKey: "automaticLayout") as? Bool ?? true {
+        didSet { defaults.set(automaticLayout, forKey: "automaticLayout") }
     }
-    var muteAudio = UserDefaults.standard.object(forKey: "muteAudio") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(muteAudio, forKey: "muteAudio") }
+    var muteAudio = defaults.object(forKey: "muteAudio") as? Bool ?? true {
+        didSet { defaults.set(muteAudio, forKey: "muteAudio") }
     }
-    var customWords = UserDefaults.standard.string(forKey: "customWords") ?? "" {
-        didSet { UserDefaults.standard.set(customWords, forKey: "customWords") }
+    var customWords = defaults.string(forKey: "customWords") ?? "" {
+        didSet { defaults.set(customWords, forKey: "customWords") }
     }
+    /// `customWords` as a list.
     var vocabulary: [String] {
-        customWords.split(whereSeparator: { $0 == "," || $0.isNewline }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        customWords.split { $0 == "," || $0.isNewline }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 
     var launchAtLogin = SMAppService.mainApp.status == .enabled {
         didSet {
             guard launchAtLogin != oldValue else { return }
-            do { try launchAtLogin ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() }
-            catch { launchAtLogin = oldValue }
+            let app = SMAppService.mainApp
+            do { try launchAtLogin ? app.register() : app.unregister() } catch { launchAtLogin = oldValue }
         }
     }
 }

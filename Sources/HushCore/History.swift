@@ -11,7 +11,10 @@ public struct Dictation: Codable, Identifiable, Equatable, Sendable {
     public var seconds: Double
 
     public init(date: Date, text: String, original: String, seconds: Double) {
-        self.date = date; self.text = text; self.original = original; self.seconds = seconds
+        self.date = date
+        self.text = text
+        self.original = original
+        self.seconds = seconds
     }
 }
 
@@ -29,12 +32,14 @@ public final class HistoryFile {
         let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
         items = lines.compactMap { line in
             guard let data = Data(base64Encoded: String(line)), let box = try? AES.GCM.SealedBox(combined: data),
-                  let plain = try? AES.GCM.open(box, using: key) else { return nil }
+                let plain = try? AES.GCM.open(box, using: key)
+            else { return nil }
             return try? JSONDecoder().decode(Dictation.self, from: plain)
         }
         if items.isEmpty, !lines.isEmpty {
             // The key changed. Set the old file aside instead of overwriting it.
-            let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))")
+            let aside = url.deletingPathExtension().appendingPathExtension(
+                "unreadable-\(Int(Date().timeIntervalSince1970))")
             try FileManager.default.moveItem(at: url, to: aside)
         }
     }

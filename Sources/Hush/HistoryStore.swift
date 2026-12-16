@@ -13,7 +13,8 @@ final class HistoryStore {
 
     func load() {
         do {
-            let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let folder = try FileManager.default.url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             file = try HistoryFile(url: folder.appending(path: "Hush/history.log"), key: try Self.key())
             refresh()
         } catch { self.error = "History is off: \(error.localizedDescription)" }
@@ -29,21 +30,31 @@ final class HistoryStore {
 
     private func perform(_ work: (HistoryFile) throws -> Void) {
         guard let file else { return }
-        do { try work(file); error = nil } catch { self.error = "History couldn't be saved: \(error.localizedDescription)" }
+        do {
+            try work(file)
+            error = nil
+        } catch {
+            self.error = "History couldn't be saved: \(error.localizedDescription)"
+        }
         refresh()
     }
 
     private func refresh() { items = file?.items.reversed() ?? [] }
 
     private static func key() throws -> SymmetricKey {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Hush history", kSecAttrAccount as String: "encryption key"]
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: "Hush history",
+            kSecAttrAccount: "encryption key",
+        ]
         var found: CFTypeRef?
-        let status = SecItemCopyMatching(query.merging([kSecReturnData as String: true]) { $1 } as CFDictionary, &found)
+        let status = SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
         if status == errSecSuccess, let data = found as? Data { return SymmetricKey(data: data) }
         // Only make a new key if there really isn't one. A refused prompt must not orphan the old history.
         guard status == errSecItemNotFound else { throw KeychainError(status: status) }
         let key = SymmetricKey(size: .bits256)
-        let added = SecItemAdd(query.merging([kSecValueData as String: key.withUnsafeBytes { Data($0) }]) { $1 } as CFDictionary, nil)
+        let data = key.withUnsafeBytes { Data($0) }
+        let added = SecItemAdd(query.merging([kSecValueData: data]) { $1 } as CFDictionary, nil)
         guard added == errSecSuccess else { throw KeychainError(status: added) }
         return key
     }
@@ -51,5 +62,7 @@ final class HistoryStore {
 
 struct KeychainError: LocalizedError {
     let status: OSStatus
-    var errorDescription: String? { "Keychain: " + (SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)") }
+    var errorDescription: String? {
+        "Keychain: " + (SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)")
+    }
 }

@@ -26,7 +26,11 @@ final class Recorder: @unchecked Sendable {
         await withCheckedContinuation { c in
             queue.async {
                 self.close()
-                c.resume(returning: self.lock.withLock { let s = self.samples; self.samples = []; return s })
+                let samples = self.lock.withLock {
+                    defer { self.samples = [] }
+                    return self.samples
+                }
+                c.resume(returning: samples)
             }
         }
     }
@@ -37,18 +41,27 @@ final class Recorder: @unchecked Sendable {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderError.noMicrophone }
-        let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
-        let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Self.sampleRate, channels: 1, interleaved: false)!
+        let mono = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
+        let target = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: Self.sampleRate, channels: 1, interleaved: false)!
         guard let converter = AVAudioConverter(from: mono, to: target) else { throw RecorderError.noMicrophone }
 
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             self?.receive(buffer, mono: mono, target: target, converter: converter)
         }
         engine.prepare()
-        do { try engine.start() } catch { input.removeTap(onBus: 0); throw error }
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            throw error
+        }
         self.engine = engine
         // If headphones are plugged in or out mid-sentence, carry on with the new microphone.
-        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+        observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
             self?.queue.async { if self?.engine != nil { try? self?.open() } }
         }
     }
@@ -61,10 +74,13 @@ final class Recorder: @unchecked Sendable {
         engine = nil
     }
 
-    private func receive(_ buffer: AVAudioPCMBuffer, mono: AVAudioFormat, target: AVAudioFormat, converter: AVAudioConverter) {
+    private func receive(
+        _ buffer: AVAudioPCMBuffer, mono: AVAudioFormat, target: AVAudioFormat, converter: AVAudioConverter
+    ) {
         let frames = Int(buffer.frameLength), channels = Int(buffer.format.channelCount)
         guard frames > 0, let source = buffer.floatChannelData,
-              let mixed = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength) else { return }
+            let mixed = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength)
+        else { return }
         mixed.frameLength = buffer.frameLength
         let out = mixed.floatChannelData![0]
         var energy: Float = 0
@@ -79,7 +95,10 @@ final class Recorder: @unchecked Sendable {
         guard let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
         var fed = false
         converter.convert(to: converted, error: nil) { _, status in
-            if fed { status.pointee = .noDataNow; return nil }
+            if fed {
+                status.pointee = .noDataNow
+                return nil
+            }
             fed = true
             status.pointee = .haveData
             return mixed

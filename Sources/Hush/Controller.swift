@@ -9,7 +9,6 @@ final class Controller {
     enum Pill: Equatable { case hidden, listening(handsFree: Bool), working, message(String) }
 
     private(set) var pill = Pill.hidden
-    private(set) var triggerIsDown = false
     private(set) var triggerWasSeen = false
     private(set) var lastText: String?
     private(set) var micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -25,7 +24,6 @@ final class Controller {
     @ObservationIgnored private let recorder = Recorder()
     @ObservationIgnored private let trigger = TriggerMonitor()
     @ObservationIgnored private var escape: EscapeKey?
-    @ObservationIgnored private var opening: Task<Void, Error>?
     @ObservationIgnored private var queue: Task<Void, Never>?
     @ObservationIgnored private var waiting = 0
     @ObservationIgnored private var unload: Task<Void, Never>?
@@ -39,12 +37,17 @@ final class Controller {
     func launch() {
         history.load()
         OtherAudio.unmute()
-        escape = EscapeKey { [weak self] in self?.cancel(); self?.trigger.reset() }
+        escape = EscapeKey { [weak self] in
+            self?.cancel()
+            self?.trigger.reset()
+        }
         recorder.onLevel = { [weak self] level in
             DispatchQueue.main.async { self?.meter.hear(level) }
         }
         trigger.key = settings.trigger
-        trigger.onKeyChange = { [weak self] down in self?.triggerIsDown = down; if down { self?.triggerWasSeen = true } }
+        trigger.onKeyChange = { [weak self] isDown in
+            if isDown { self?.triggerWasSeen = true }
+        }
         trigger.onCommand = { [weak self] command in
             switch command {
             case .start(let handsFree): self?.start(handsFree: handsFree)
@@ -55,7 +58,10 @@ final class Controller {
         trigger.start()
     }
 
-    func triggerChanged() { trigger.key = settings.trigger; triggerWasSeen = false }
+    func triggerChanged() {
+        trigger.key = settings.trigger
+        triggerWasSeen = false
+    }
 
     func refreshPermissions() {
         micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -66,13 +72,23 @@ final class Controller {
 
     /// The menu bar's Start and Stop.
     func toggleFromMenu() {
-        if isRecording { trigger.reset(); finish() } else { trigger.enterHandsFree(); start(handsFree: true) }
+        if isRecording {
+            trigger.reset()
+            finish()
+        } else {
+            trigger.enterHandsFree()
+            start(handsFree: true)
+        }
     }
 
     private func start(handsFree: Bool) {
         guard !isRecording else { return }
         refreshPermissions()
-        guard micStatus == .authorized else { trigger.reset(); needsSetup?(); return }
+        guard micStatus == .authorized else {
+            trigger.reset()
+            needsSetup?()
+            return
+        }
 
         unload?.cancel()
         hideMessage?.cancel()
@@ -80,7 +96,16 @@ final class Controller {
         pill = .listening(handsFree: handsFree)
         escape?.isActive = true
         if settings.muteAudio { OtherAudio.mute() }
-        opening = Task { try await recorder.start() }
+        Task {
+            do {
+                try await recorder.start()
+            } catch {
+                trigger.reset()
+                endRecording()
+                OtherAudio.unmute()
+                show(error.localizedDescription)
+            }
+        }
         // Load both models while you talk, so they're ready when you stop.
         Task { try? await engine.prepare() }
         if settings.aiCleanup { cleaner.prepare() }
@@ -91,16 +116,15 @@ final class Controller {
             self?.trigger.reset()
             self?.finish()
         }
-        Task { [opening] in
-            do { try await opening?.value } catch { self.trigger.reset(); self.endRecording(); OtherAudio.unmute(); self.show(error.localizedDescription) }
-        }
     }
 
     private func endRecording() {
         timeLimit?.cancel()
         escape?.isActive = false
-        pill = waiting > 0 ? .working : .hidden
+        showProgress()
     }
+
+    private func showProgress() { pill = waiting > 0 ? .working : .hidden }
 
     private func stopRecorder() async -> [Float] {
         let samples = await recorder.stop()
@@ -131,31 +155,38 @@ final class Controller {
             await previous?.value
             let problem = await process(await audio.value)
             waiting -= 1
-            if let problem { show(problem) } else if !isRecording { pill = waiting > 0 ? .working : .hidden }
+            if let problem { show(problem) } else if !isRecording { showProgress() }
             scheduleUnload()
         }
     }
 
     /// Returns a message to show if nothing was typed.
     private func process(_ samples: [Float]) async -> String? {
-        guard samples.count > 4_800, Recorder.peakLoudness(samples) > 0.002 else { return "Didn't hear anything" }
+        let nothingHeard = "Didn't hear anything"
+        let seconds = Double(samples.count) / Recorder.sampleRate
+        guard seconds > 0.3, Recorder.peakLoudness(samples) > 0.002 else { return nothingHeard }
         do {
             let original = TextCleanup.normalize(try await engine.transcribe(samples))
-            guard original.contains(where: { $0.isLetter || $0.isNumber }) else { return "Didn't hear anything" }
+            guard original.contains(where: { $0.isLetter || $0.isNumber }) else { return nothingHeard }
             let spelled = SpellCheck.applyCustomWords(settings.vocabulary, to: original)
-            let text = await cleaner.clean(spelled, useAI: settings.aiCleanup, automaticLayout: settings.automaticLayout && Typist.lineBreaksAreSafe)
-            guard !text.isEmpty else { return "Didn't hear anything" }
+            let automaticLayout = settings.automaticLayout && Typist.lineBreaksAreSafe
+            let text = await cleaner.clean(spelled, useAI: settings.aiCleanup, automaticLayout: automaticLayout)
+            guard !text.isEmpty else { return nothingHeard }
 
-            let private_ = Typist.isPasswordField
-            if !private_ {
+            if !Typist.isPasswordField {
                 lastText = text
-                history.add(Dictation(date: .now, text: text, original: original, seconds: Double(samples.count) / Recorder.sampleRate))
+                history.add(Dictation(date: .now, text: text, original: original, seconds: seconds))
             }
             refreshPermissions()
-            guard canType else { Typist.copy(text); return "Copied. Press ⌘V to paste" }
+            guard canType else {
+                Typist.copy(text)
+                return "Copied. Press ⌘V to paste"
+            }
             await Typist.type(text)
             return nil
-        } catch { return error.localizedDescription }
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     private func show(_ message: String) {
@@ -182,7 +213,9 @@ final class Controller {
 enum SpellCheck {
     static func applyCustomWords(_ words: [String], to text: String) -> String {
         Vocabulary.apply(words, to: text) { word in
-            NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+            NSSpellChecker.shared.checkSpelling(
+                of: word, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
+            ).location == NSNotFound
         }
     }
 }

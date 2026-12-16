@@ -7,29 +7,43 @@ public enum Vocabulary {
     public static func apply(_ words: [String], to text: String, isRealWord: (String) -> Bool) -> String {
         let targets = words.map { (spelling: $0, key: key($0)) }.filter { !$0.key.isEmpty }
         guard !targets.isEmpty else { return text }
-        var ranges: [Range<String.Index>] = []
-        text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { _, r, _, _ in ranges.append(r) }
+        let ranges = text.wordRanges
+
+        func spelling(of heard: String, wordCount: Int) -> String? {
+            if let exact = targets.first(where: { $0.key == heard }) { return exact.spelling }
+            guard wordCount == 1 else { return nil }
+            return targets.first { soundsAlike(heard, $0.key) && !isRealWord(heard) }?.spelling
+        }
+
+        /// The custom word that starts at word `i`, if there is one. It can be heard as up to three words.
+        func match(at i: Int) -> (spelling: String, wordCount: Int, range: Range<String.Index>)? {
+            for count in [3, 2, 1] where i + count <= ranges.count {
+                // Words only join up across spaces and hyphens, never across punctuation.
+                let isJoined = (i..<i + count - 1).allSatisfy {
+                    text[ranges[$0].upperBound..<ranges[$0 + 1].lowerBound].allSatisfy { " -".contains($0) }
+                }
+                guard isJoined else { continue }
+                let start = ranges[i].lowerBound
+                var end = ranges[i + count - 1].upperBound
+                if text[start..<end].hasSuffix("'s") || text[start..<end].hasSuffix("’s") {
+                    end = text.index(end, offsetBy: -2)
+                }
+                if let spelling = spelling(of: key(String(text[start..<end])), wordCount: count) {
+                    return (spelling, count, start..<end)
+                }
+            }
+            return nil
+        }
 
         var out = "", copied = text.startIndex, i = 0
         while i < ranges.count {
-            var match: (spelling: String, length: Int, range: Range<String.Index>)?
-            for length in [3, 2, 1] where i + length <= ranges.count {
-                // Words only join up across spaces and hyphens, never across punctuation.
-                let joined = (i..<i + length - 1).allSatisfy { text[ranges[$0].upperBound..<ranges[$0 + 1].lowerBound].allSatisfy { " -".contains($0) } }
-                guard joined else { continue }
-                var range = ranges[i].lowerBound..<ranges[i + length - 1].upperBound
-                for ending in ["'s", "’s"] where text[range].hasSuffix(ending) { range = range.lowerBound..<text.index(range.upperBound, offsetBy: -2) }
-                let heard = key(String(text[range]))
-                if let t = targets.first(where: { $0.key == heard }) ?? (length == 1 ? targets.first { soundsAlike(heard, $0.key) && !isRealWord(heard) } : nil) {
-                    match = (t.spelling, length, range)
-                    break
-                }
+            guard let match = match(at: i) else {
+                i += 1
+                continue
             }
-            if let match {
-                out += text[copied..<match.range.lowerBound] + match.spelling
-                copied = match.range.upperBound
-            }
-            i += match?.length ?? 1
+            out += text[copied..<match.range.lowerBound] + match.spelling
+            copied = match.range.upperBound
+            i += match.wordCount
         }
         return out + text[copied...]
     }
