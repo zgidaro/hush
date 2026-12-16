@@ -3,11 +3,7 @@ import Foundation
 /// Rule-based cleanup, plus the safety check that decides whether the AI's version can be trusted.
 public enum TextCleanup {
     static let fillers: Set<String> = ["um", "umm", "ummm", "uh", "uhh", "uhm", "er", "erm", "ah", "ahh", "hmm", "mm", "mhm"]
-    /// Words the AI may also drop, because people use them as filler. "like" and "you know" are only
-    /// allowed here because `restoreMeaningfulWords` has already put back the ones that mattered.
-    static let softFillers: Set<String> = ["like", "you", "know", "so", "well", "okay", "ok", "oh", "right", "basically", "actually", "literally", "just", "i", "mean", "and", "the", "a", "that"]
     static let correctionMarkers = ["no wait", "wait no", "scratch that", "i mean", "actually no", "no sorry", "sorry i meant", "or rather", "make that", "correction"]
-    static let negations: Set<String> = ["no", "not", "never", "none", "nothing", "without", "cannot", "almost", "nearly", "barely", "hardly"]
 
     // MARK: Whisper output
 
@@ -63,39 +59,27 @@ public enum TextCleanup {
 
     public static func hasCorrection(_ text: String) -> Bool { !corrections(in: words(text)).isEmpty }
 
-    /// True if the AI's version keeps the meaning as far as simple checks can tell. When it's false,
-    /// the app falls back to `removeFillers`, which can't change meaning.
-    public static func isFaithful(original: String, cleaned: String) -> Bool {
-        let before = words(original), after = words(cleaned)
-        guard !after.isEmpty else { return false }
+    /// Turns the AI's answer into text that's safe to type, or nil if it can't be trusted at all.
+    /// In that case the app uses `removeFillers` instead.
+    public static func vetted(original: String, ai: String) -> String? {
+        let text = restoreDroppedWords(original: original, cleaned: ai)
+        let before = words(original), after = words(text)
+        guard !after.isEmpty else { return nil }
 
-        // 1. No new words. This catches answers, rewrites and made-up text.
+        // No new words. This catches answers, rewrites and made-up text.
         var available = counts(before)
         for w in after {
-            guard let n = available[w], n > 0 else { return false }
+            guard let n = available[w], n > 0 else { return nil }
             available[w] = n - 1
         }
-
-        let markers = corrections(in: before)
-        if markers.isEmpty {
-            // 2. No correction was spoken, so only filler may go and every negation must stay.
-            let dropped = available.filter { $0.value > 0 && !fillers.contains($0.key) }
-            if dropped.contains(where: { isNegation($0.key) }) { return false }
-            let content = dropped.filter { !softFillers.contains($0.key) && !isRepeat($0.key, in: before) }.values.reduce(0, +)
-            return content <= before.count / 25
-        }
-
-        // 3. A correction was spoken. The words right after "no wait" ARE the correction, so they must survive.
+        // The words right after "no wait" ARE the correction, so they must survive.
         // This is what stops "it's done, no wait, almost done" from turning into "it's done".
-        let afterSet = Set(after)
-        for m in markers {
-            let next = before[m.upperBound...].filter { !fillers.contains($0) }.prefix(2)
-            if next.contains(where: { !afterSet.contains($0) }) { return false }
+        // If the AI lost them, it misread the correction, and putting words back can't fix that.
+        let kept = Set(words(ai))
+        for m in corrections(in: before) {
+            if before[m.upperBound...].filter({ !fillers.contains($0) }).prefix(2).contains(where: { !kept.contains($0) }) { return nil }
         }
-        // 4. One correction shouldn't remove much more than one phrase.
-        let markerWords = markers.reduce(0) { $0 + $1.count }
-        let droppedCount = available.filter { !fillers.contains($0.key) }.values.reduce(0, +)
-        return droppedCount - markerWords <= markers.count * 8 + before.count / 25
+        return text
     }
 
     // MARK: "like" and "you know"
@@ -106,54 +90,86 @@ public enum TextCleanup {
     private static let likePartners: Set<String> = [
         "look", "looks", "looked", "looking", "feel", "feels", "felt", "feeling", "sound", "sounds", "sounded", "sounding", "seem", "seems", "seemed",
         "smell", "smells", "taste", "tastes", "act", "acts", "acting", "acted", "works", "work", "behaves",
-        "something", "anything", "nothing", "things", "stuff", "more", "much", "exactly", "it", "one", "ones",
-        "i", "you", "we", "they", "people", "would", "i'd", "you'd", "we'd", "they'd", "he'd", "she'd", "don't", "didn't", "doesn't", "not", "really", "also", "to", "might", "may", "will", "do", "did",
+        "something", "anything", "nothing", "someone", "somebody", "things", "stuff", "words", "people", "more", "much", "exactly", "it", "one", "ones",
+        "i", "you", "we", "they", "would", "i'd", "you'd", "we'd", "they'd", "he'd", "she'd", "don't", "didn't", "doesn't", "not", "really", "also", "to", "might", "may", "will", "do", "did",
     ]
     private static let beVerbs: Set<String> = ["is", "are", "was", "were", "be", "been", "being", "am", "it's", "that's", "he's", "she's", "i'm", "you're", "we're", "they're"]
     private static let articles: Set<String> = ["a", "an", "the", "my", "your", "his", "her", "our", "their", "this", "that", "what", "when"]
     /// "You know the answer" is a real statement. "You know, it's fine" isn't.
     private static let knowObjects: Set<String> = ["the", "a", "what", "that", "how", "who", "if", "why", "when", "where", "this", "him", "her", "them", "me", "my", "your", "about", "it", "nothing", "everything", "better"]
 
-    /// Puts back any "like" or "you know" the AI removed that was carrying meaning, such as
-    /// "she was like a sister" or "you know the answer". When it's unclear, the word stays.
-    public static func restoreMeaningfulWords(original: String, cleaned: String) -> String {
-        // Corrections remove whole phrases on purpose, so there's nothing reliable to line up against.
-        guard !hasCorrection(original) else { return cleaned }
-        let before = tokens(original), after = tokens(cleaned)
-        let match = alignment(before.map(\.word), after.map(\.word))
-        var insertions: [(at: Int, words: Range<Int>)] = []  // `at` is a position in `after`
+    /// Words that say nothing when they open a sentence: "Okay, so the plan is…".
+    private static let openers: Set<String> = ["so", "okay", "ok", "well", "oh", "right", "like"]
+    /// How many words before "no wait" the speaker could be taking back.
+    private static let correctionReach = 8
 
-        var i = 0
-        while i < before.count {
-            defer { i += 1 }
-            guard match[i] == nil else { continue }
-            var dropped: Range<Int>?
-            if before[i].word == "like", likeHasMeaning(before, i) { dropped = i..<i + 1 }
-            if before[i].word == "you", i + 2 < before.count, before[i + 1].word == "know", match[i + 1] == nil,
-               !before[i + 1].commaAfter, knowObjects.contains(before[i + 2].word) { dropped = i..<i + 2 }
-            guard let dropped else { continue }
-            let previous = before[..<i].indices.last { match[$0] != nil }.map { match[$0]! + 1 } ?? 0
-            insertions.append((previous, dropped))
-            i = dropped.upperBound - 1
-        }
+    /// Treats the AI's answer as a suggestion: filler it removed stays removed, and every other word it
+    /// removed goes back where it was. Its punctuation is kept. So the AI can't quietly drop what you said.
+    static func restoreDroppedWords(original: String, cleaned: String) -> String {
+        let before = tokens(original), after = tokens(cleaned)
+        guard !after.isEmpty else { return cleaned }
+        let match = alignment(before.map(\.word), after.map(\.word))
+        let removable = removableWords(before, match)
 
         var result = cleaned
-        for (at, words) in insertions.reversed() {
-            let phrase = words.map { String(original[before[$0].range]) }.joined(separator: " ")
-            if at > 0 { result.insert(contentsOf: " " + phrase, at: after[at - 1].range.upperBound); continue }
-            guard let first = after.first else { return phrase }
-            // The AI capitalized what it thought was the first word. Use the original's capitalization instead.
-            let next = words.upperBound < before.count && before[words.upperBound].word == first.word ? String(original[before[words.upperBound].range]) : String(cleaned[first.range])
-            result.replaceSubrange(first.range, with: phrase + " " + next)
+        // Work backwards so earlier positions in `result` stay valid.
+        var end = before.count
+        while end > 0 {
+            guard match[end - 1] == nil, !removable.contains(end - 1) else { end -= 1; continue }
+            var start = end - 1
+            while start > 0, match[start - 1] == nil, !removable.contains(start - 1) { start -= 1 }
+            let phrase = String(original[before[start].range.lowerBound..<before[end - 1].range.upperBound])
+            let left = before[..<start].indices.last { match[$0] != nil }
+            let right = before[end...].indices.first { match[$0] != nil }
+
+            // Join the phrase to whichever neighbour it was closer to when it was spoken.
+            let pausedBefore = start > 0 && original[before[start - 1].range.upperBound..<before[start].range.lowerBound].contains { ",.!?".contains($0) }
+            if let left, right == nil || !pausedBefore {
+                // Keep the original comma, as in "today, not tomorrow".
+                let gap = left == start - 1 ? String(original[before[left].range.upperBound..<before[start].range.lowerBound]) : pausedBefore ? ", " : " "
+                result.insert(contentsOf: gap + phrase, at: after[match[left]!].range.upperBound)
+            } else if let right {
+                let next = after[match[right]!].range
+                // The AI may have capitalized this word because it thought a sentence started here.
+                result.replaceSubrange(next, with: phrase + " " + original[before[right].range])
+            }
+            end = start
         }
-        return insertions.isEmpty ? result : capitalizeSentences(result)
+        return capitalizeSentences(result)
+    }
+
+    /// The positions the AI is allowed to remove.
+    private static func removableWords(_ t: [Token], _ match: [Int?]) -> Set<Int> {
+        let w = t.map(\.word)
+        var out = Set<Int>(), opening = true
+        for i in w.indices {
+            if t[i].startsSentence { opening = true }
+            if fillers.contains(w[i]) || w[i] == "basically" { out.insert(i) }
+            else if w[i] == "like" { if !likeHasMeaning(t, i) { out.insert(i) } }
+            else if w[i] == "you", i + 1 < w.count, w[i + 1] == "know" {
+                let hasObject = !t[i + 1].commaAfter && i + 2 < w.count && !t[i + 2].startsSentence && knowObjects.contains(w[i + 2])
+                let hasAsker = i > 0 && !t[i].commaBefore && ["do", "did", "if", "let", "don't", "as"].contains(w[i - 1])
+                if !hasObject && !hasAsker { out.formUnion([i, i + 1]) }
+            } else if opening, openers.contains(w[i]) { out.insert(i) }
+            if !openers.contains(w[i]), !fillers.contains(w[i]), !out.contains(i) { opening = false }
+        }
+        // Stutters and restarts: "the the", "I think I think". One copy has to survive.
+        for length in 1...3 where w.count >= length * 2 {
+            for i in 0...(w.count - length * 2) where Array(w[i..<i + length]) == Array(w[i + length..<i + length * 2]) {
+                let first = i..<i + length, second = i + length..<i + length * 2
+                if second.allSatisfy({ match[$0] != nil }) { out.formUnion(first) }
+                else if first.allSatisfy({ match[$0] != nil }) { out.formUnion(second) }
+            }
+        }
+        for marker in corrections(in: w) { out.formUnion(max(0, marker.lowerBound - correctionReach)..<marker.upperBound) }
+        return out
     }
 
     private static func likeHasMeaning(_ t: [Token], _ i: Int) -> Bool {
         let like = t[i]
         if like.commaBefore || like.commaAfter || like.startsSentence || i == 0 { return false }
-        // Two in a row: one of them is a stutter.
-        if t[i - 1].word == "like" || (i + 1 < t.count && t[i + 1].word == "like") { return false }
+        // Two in a row: the first one is a stutter.
+        if i + 1 < t.count, t[i + 1].word == "like" { return false }
         let previous = t[i - 1].word
         if likePartners.contains(previous) { return true }
         return beVerbs.contains(previous) && i + 1 < t.count && articles.contains(t[i + 1].word)
@@ -192,10 +208,6 @@ public enum TextCleanup {
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }
             .filter { !$0.isEmpty }
     }
-
-    private static func isNegation(_ w: String) -> Bool { negations.contains(w) || w.hasSuffix("n't") }
-
-    private static func isRepeat(_ w: String, in all: [String]) -> Bool { zip(all, all.dropFirst()).contains { $0 == w && $1 == w } }
 
     private static func counts(_ w: [String]) -> [String: Int] { w.reduce(into: [:]) { $0[$1, default: 0] += 1 } }
 

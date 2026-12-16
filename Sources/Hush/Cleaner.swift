@@ -2,15 +2,15 @@ import Foundation
 import FoundationModels
 import HushCore
 
-/// Tidies dictated text with Apple's on-device model. Any result that fails the safety check is thrown
-/// away in favour of the rule-based version.
+/// Tidies dictated text with Apple's on-device model. Its answers are only suggestions:
+/// `TextCleanup.vetted` decides which changes to accept.
 final class Cleaner {
     // SystemLanguageModel is the on-device model. Apple's cloud model is a separate type that Hush never uses.
     private static let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
     private static let instructions = """
     You clean up dictated text.
     - Remove filler words (um, uh) and false starts.
-    - Remove "like", "you know", "I mean", "basically" and "sort of" only when they are filler: when the sentence means the same without them. Keep "like" when it means enjoy, want, similar to, such as, or in this way.
+    - Remove "like", "you know", "I mean" and "basically" only when they are filler: when the sentence means the same without them. Keep "like" when it means enjoy, want, similar to, such as, or in this way.
     - When the speaker corrects themselves ("no wait", "I mean", "scratch that"), keep the corrected version and drop the words it replaces.
     - Fix punctuation and capitalization.
     - Otherwise keep the speaker's exact words, in the same order. Never summarize, rephrase or add words.
@@ -55,10 +55,9 @@ final class Cleaner {
             if Date.now < deadline {
                 let session = warm ?? LanguageModelSession(model: Self.model, instructions: Self.instructions)
                 warm = nil
-                result = await Self.ask(session, part, until: deadline).map { TextCleanup.restoreMeaningfulWords(original: part, cleaned: $0) }
+                result = await Self.ask(session, part, until: deadline).flatMap { TextCleanup.vetted(original: part, ai: $0) }
             }
-            if let result, TextCleanup.isFaithful(original: part, cleaned: result) { out.append(result) }
-            else { out.append(TextCleanup.removeFillers(part)) }
+            out.append(result ?? TextCleanup.removeFillers(part))
         }
         return out.joined(separator: " ")
     }

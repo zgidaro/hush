@@ -68,11 +68,17 @@ import Testing
         ("I, like, really like the pill.", "I really like the pill.", "I really like the pill."),
         ("We need like a better way.", "We need a better way.", "We need a better way."),
         ("Oh, like this one is broken.", "Oh, this one is broken.", "Oh, this one is broken."),
+        // Also real: the filler was right to go, but the model cut other words with it.
+        ("Because like it breaks, and then I like the idea of a dark mode but that can wait.", "Because it breaks, and then I like the idea of a dark mode.", "Because it breaks, and then I like the idea of a dark mode but that can wait."),
+        ("It could be a little bit cleaner, like more modern, you know.", "It could be cleaner, more modern.", "It could be a little bit cleaner, more modern."),
+        ("It went well, like they loved it, but like the price was, you know, kind of a problem.", "It went well. They loved it. But the price was a problem.", "It went well. They loved it. But the price was kind of a problem."),
+        ("So the the thing is I think I think it works.", "The thing is I think it works.", "The thing is I think it works."),
+        ("Do you know the way?", "Do the way?", "Do you know the way?"),
+        ("Ship it today, not tomorrow.", "Ship it today.", "Ship it today, not tomorrow."),
+        ("Meet at five, no wait, six, and please bring the signed contract with you.", "Meet at six, and bring the contract.", "Meet at six, and please bring the signed contract with you."),
     ])
-    func restoresOnlyMeaningfulWords(_ original: String, _ ai: String, _ expected: String) {
-        let fixed = TextCleanup.restoreMeaningfulWords(original: original, cleaned: ai)
-        #expect(fixed == expected)
-        #expect(TextCleanup.isFaithful(original: original, cleaned: fixed))
+    func restoresDroppedWords(_ original: String, _ ai: String, _ expected: String) {
+        #expect(TextCleanup.vetted(original: original, ai: ai) == expected)
     }
 
     @Test func normalizes() {
@@ -82,19 +88,19 @@ import Testing
 
     @Test func rejectsReversedMeaning() {
         // Real output from Apple's on-device model.
-        #expect(!TextCleanup.isFaithful(
+        #expect(TextCleanup.vetted(
             original: "Um, also tell Priya the Postgres migration is done, no wait, almost done, and I'll send the invoice on Friday.",
-            cleaned: "Also tell Priya the Postgres migration is done. I'll send the invoice on Friday."))
+            ai: "Also tell Priya the Postgres migration is done. I'll send the invoice on Friday.") == nil)
     }
     @Test func acceptsCorrections() {
-        #expect(TextCleanup.isFaithful(original: "Send it on Tuesday. No wait, Wednesday, and um ask them.", cleaned: "Send it on Wednesday, and ask them."))
-        #expect(TextCleanup.isFaithful(original: "The migration is done, no wait, almost done.", cleaned: "The migration is almost done."))
+        #expect(TextCleanup.vetted(original: "Send it on Tuesday. No wait, Wednesday, and um ask them.", ai: "Send it on Wednesday, and ask them.") == "Send it on Wednesday, and ask them.")
+        #expect(TextCleanup.vetted(original: "The migration is done, no wait, almost done.", ai: "The migration is almost done.") == "The migration is almost done.")
     }
-    @Test func rejectsAnswersAndDroppedNegations() {
-        #expect(!TextCleanup.isFaithful(original: "what is the capital of France", cleaned: "The capital of France is Paris."))
-        #expect(!TextCleanup.isFaithful(original: "Do not ship it on Friday", cleaned: "Do ship it on Friday"))
-        #expect(!TextCleanup.isFaithful(original: "I don't think so", cleaned: "I think so"))
-        #expect(!TextCleanup.isFaithful(original: "Please send the report to Sam and the invoice to Dana", cleaned: "Please send the report to Sam"))
+    @Test func rejectsAnswersAndKeepsNegations() {
+        #expect(TextCleanup.vetted(original: "what is the capital of France", ai: "The capital of France is Paris.") == nil)
+        #expect(TextCleanup.vetted(original: "Do not ship it on Friday", ai: "Do ship it on Friday") == "Do not ship it on Friday")
+        #expect(TextCleanup.vetted(original: "I don't think so", ai: "I think so") == "I don't think so")
+        #expect(TextCleanup.vetted(original: "Please send the report to Sam and the invoice to Dana", ai: "Please send the report to Sam") == "Please send the report to Sam and the invoice to Dana")
     }
     @Test func skipsAIForShortCleanText() {
         #expect(!TextCleanup.needsAI("Yeah, sounds good."))
