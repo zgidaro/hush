@@ -92,7 +92,11 @@ struct PillView: View {
         }
         .padding(.horizontal, 15)
         .frame(height: 32)
-        .background(Color(white: 0.07), in: .capsule)
+        // Without an outline, the pill disappears on dark windows.
+        .background {
+            Capsule(style: .circular).fill(Color(white: 0.4))
+            Capsule(style: .circular).fill(Color(white: 0.07)).padding(1)
+        }
         .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
