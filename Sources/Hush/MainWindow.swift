@@ -122,7 +122,7 @@ struct SettingsView: View {
                 .disabled(!Cleaner.isAvailable)
                 Toggle(isOn: $settings.automaticLayout) {
                     Text("Emails, paragraphs and lists")
-                    Text("Puts greetings and sign-offs on their own lines, splits long text into paragraphs and numbers lists. Chat, code and terminals are left alone. You can also say “new line” or “new paragraph”.")
+                    Text("Adds line breaks by itself: greetings and sign-offs, a new paragraph when the topic changes, and numbered lists. Chat, code and terminals are left alone.")
                 }
             }
             Section {

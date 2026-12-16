@@ -32,12 +32,12 @@ public struct Layout: Equatable, Sendable {
         public var lead: String
         /// Greetings, sign-offs and list items are finished. Everything else still needs cleaning up.
         public var isFinished = false
-        /// Long enough to be split into paragraphs.
+        /// Long enough that the topic could change along the way.
         public var wantsParagraphs = false
     }
     public private(set) var blocks: [Block] = []
 
-    public static let longBody = 45
+    public static let longBody = 25
     private static let paragraph = "\n\n"
 
     /// With `automatic` off, only spoken line breaks are used.
@@ -86,7 +86,11 @@ public struct Layout: Equatable, Sendable {
         if signOff == nil, let last = parts.last, last.text.isEmpty { blocks.append(Block(text: "", lead: last.lead, isFinished: true)) }
         if let signOff { blocks.append(Block(text: signOff, lead: blocks.isEmpty ? "" : Self.paragraph, isFinished: true)) }
 
-        if automatic { for i in blocks.indices where !blocks[i].isFinished { blocks[i].wantsParagraphs = TextCleanup.words(blocks[i].text).count >= Self.longBody } }
+        if automatic {
+            for i in blocks.indices where !blocks[i].isFinished {
+                blocks[i].wantsParagraphs = TextCleanup.words(blocks[i].text).count >= Self.longBody && Self.sentences(of: blocks[i].text).count >= 3
+            }
+        }
         // "Hey Sam can you…" needs its comma wherever it goes.
         if greeting == nil, let i = blocks.firstIndex(where: { !$0.isFinished }), place != .code, place != .terminal,
            let hello = Self.splitGreeting(blocks[i].text), hello.greeting.contains(" "), !hello.rest.isEmpty,
@@ -203,10 +207,11 @@ public struct Layout: Equatable, Sendable {
 
     /// Puts paragraph breaks into `text` where the AI put them in its own version. Only the positions are used,
     /// so it doesn't matter if the AI also changed some words. Breaks only go between sentences.
+    /// Nil means the answer is no use. A short text can come back as one paragraph, but a long one shouldn't.
     public static func copyParagraphs(from ai: String, to text: String) -> String? {
         let paragraphs = ai.components(separatedBy: .newlines).map(TextCleanup.words).filter { !$0.isEmpty }
         let sentences = sentences(of: text)
-        guard paragraphs.count > 1, sentences.count > 1 else { return nil }
+        guard !paragraphs.isEmpty, sentences.count > 1 else { return nil }
         let match = TextCleanup.alignment(sentences.flatMap(TextCleanup.words), paragraphs.flatMap { $0 })
         // The model sometimes stops halfway. Then it says nothing about where the rest should break.
         guard match.count(where: { $0 != nil }) * 10 >= match.count * 6 else { return nil }
@@ -222,7 +227,7 @@ public struct Layout: Equatable, Sendable {
             out += sentence
             position += count
         }
-        return out.contains(paragraph) ? out : nil
+        return out.contains(paragraph) || match.count < 80 ? out : nil
     }
 
     private static let topicChange = #"^(?i:as for|also|separately|anyway|another thing|one more thing|on (?:the|a|another) \w+ (?:side|note|front)|on a separate note|in other news|next|finally|lastly|regarding|while you're)\b"#

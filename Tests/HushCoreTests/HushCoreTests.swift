@@ -221,6 +221,13 @@ import Testing
     ])
     func spokenBreaks(_ input: String, _ expected: String) { #expect(lay(input, .chat) == expected) }
 
+    @Test func onlyTextWithRoomForTwoTopicsIsSplit() {
+        func wants(_ text: String, _ place: Place) -> Bool { Layout(text, for: place).blocks.contains(where: \.wantsParagraphs) }
+        let two = "The new homepage is live and it looks great. Nice work on the photos. For the invoice, I still need your updated bank details. Could you send those over by Friday?"
+        #expect(wants(two, .browser) && wants(two, .other) && !wants(two, .chat) && !wants(two, .code))
+        #expect(!wants("I was thinking we could go to that new Italian place on Saturday because everyone says the pasta is amazing and it's only ten minutes from your house.", .browser))
+    }
+
     @Test func greetingsGetTheirComma() {
         #expect(lay("Hey Sam can you send me the file?", .browser) == "Hey Sam, can you send me the file?")
         #expect(lay("Hey Sam can you send me the file?", .chat) == "Hey Sam, can you send me the file?")
@@ -247,6 +254,9 @@ import Testing
         let ai = "A chance was taken to read it, and the team is happy.\n\nThere are two things that need to be changed before signing. The first is the price.\n\nCould it be known if that works?"
         #expect(Layout.copyParagraphs(from: ai, to: spoken) == "I had a chance to read it and the team is happy.\n\nThere are two things we'd like to change before we sign. The first is the price.\n\nCould you let me know if that works for you?")
         #expect(Layout.copyParagraphs(from: "One block.", to: spoken) == nil)
+        #expect(Layout.copyParagraphs(from: spoken, to: spoken) == spoken)
+        let long = Array(repeating: spoken, count: 3).joined(separator: " ")
+        #expect(Layout.copyParagraphs(from: long, to: long) == nil)
         #expect(Layout.copyParagraphs(from: "I had a chance to read it.\n\nThe team is happy.", to: spoken) == nil)
         #expect(Layout.simpleParagraphs("It went well. They liked it. As for hiring, we need two. Start soon.") == "It went well. They liked it.\n\nAs for hiring, we need two. Start soon.")
         #expect(Layout.simpleParagraphs("A b. C d. E f. G h. I j.") == "A b. C d. E f.\n\nG h. I j.")
